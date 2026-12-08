@@ -21,7 +21,7 @@ Seis migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 3. `20261208094046_make_messages_events_snapshots_append_only.sql`
 4. `20261208094111_revoke_implicit_anon_and_public_access.sql`
 5. `20261208095056_add_atomic_user_message_rpc.sql`
-6. `20261208095130_require_active_session_for_new_messages.sql`
+6. `20261208095200_require_active_session_for_new_messages.sql`
 
 ### Tablas
 
