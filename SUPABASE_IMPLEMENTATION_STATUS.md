@@ -10,77 +10,80 @@ Fecha: 2026-12-08
 - Organización: Starlight dm
 - Plan consultado al crear: Free
 - Costo cotizado de creación: USD 0/mes
+- Estado observado: `ACTIVE_HEALTHY`
 
-## Implementado
+## Base de datos implementada
 
-La base PostgreSQL se encuentra inicializada. Se aplicaron tres migraciones remotas y se guardaron sus archivos SQL en `supabase/migrations/`.
-
-### Migraciones
+Seis migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 
 1. `20261208094000_initial_circular_pub_schema.sql`
 2. `20261208094017_index_remaining_foreign_keys.sql`
 3. `20261208094046_make_messages_events_snapshots_append_only.sql`
+4. `20261208094111_revoke_implicit_anon_and_public_access.sql`
+5. `20261208095056_add_atomic_user_message_rpc.sql`
+6. `20261208095130_require_active_session_for_new_messages.sql`
 
 ### Tablas
 
 - `travelers`: catálogo común de viajeros.
-- `traveler_sources`: fuentes y referencias documentales de cada viajero.
+- `traveler_sources`: fuentes y referencias documentales.
 - `sessions`: sesiones propiedad de cada usuario.
-- `messages`: mensajes ordenados por sesión, con clave de idempotencia.
-- `session_travelers`: presencia, despedida o rechazo de cada viajero en una sesión.
-- `session_events`: sucesos de la sesión y su origen.
+- `messages`: mensajes ordenados, con clave de idempotencia.
+- `session_travelers`: presencia, despedida o rechazo de viajeros.
+- `session_events`: sucesos de sesión.
 - `concept_threads`: hilos conceptuales.
-- `concept_thread_travelers`: asociación de viajeros con hilos.
-- `traveler_connections`: conexiones y convocatorias entre viajeros.
-- `session_memory_snapshots`: versiones reconstruibles de la memoria.
-- `user_preferences`: preferencias persistentes del usuario, con trazabilidad y confianza.
+- `concept_thread_travelers`: relación entre hilos y viajeros.
+- `traveler_connections`: conexiones y convocatorias.
+- `session_memory_snapshots`: snapshots versionados.
+- `user_preferences`: preferencias persistentes con trazabilidad.
 
-## Seguridad
+## Seguridad verificada
 
-- RLS está habilitado en las 11 tablas.
-- Las 11 tablas tienen políticas RLS.
-- Las sesiones y sus datos relacionados se restringen al propietario autenticado.
-- El catálogo de viajeros y sus fuentes tiene lectura para usuarios autenticados; no hay políticas de escritura para clientes.
-- Mensajes, eventos y snapshots son append-only para el rol `authenticated`: no pueden editarse ni borrarse directamente. El borrado de una sesión puede eliminar sus datos dependientes mediante cascada.
-- No se otorgó acceso a `anon`.
-- No se expusieron claves secretas ni se creó una función privilegiada `SECURITY DEFINER`.
-
-## Verificación
-
-- 11 tablas públicas encontradas.
-- 11 tablas con RLS habilitado.
-- 11 políticas RLS encontradas.
+- RLS habilitado en las 11 tablas.
+- Políticas RLS activas para sesiones y datos relacionados.
+- Catálogo de viajeros legible por usuarios autenticados; sin escritura directa desde clientes.
+- Mensajes, eventos y snapshots append-only para `authenticated`.
+- Privilegios heredados de `anon` y `public` revocados.
+- Se verificó que `anon` no puede leer sesiones y que `authenticated` no puede modificar mensajes.
 - Advisor de seguridad: sin hallazgos.
-- Advisor de rendimiento: los índices de claves foráneas están cubiertos. Los avisos restantes son de índices aún no utilizados; es esperable antes de tener tráfico real.
+- La función RPC de escritura es `SECURITY INVOKER`, exige usuario autenticado, bloquea la sesión para numerar mensajes de forma atómica y solo permite guardar mensajes de usuario en sesiones activas.
 
-## Pendiente antes de conectar los clientes
+## API desplegada
 
-Desde el cambio de Supabase de 2026, las tablas nuevas no quedan automáticamente expuestas por la Data API. Antes de que web o Android accedan mediante `supabase-js`/REST:
+Edge Function `session-api`, versión 2, estado `ACTIVE`.
 
-1. Abrir [Data API Settings](https://supabase.com/dashboard/project/omeouaazswhsvdhaltqq/integrations/data_api/settings).
-2. Confirmar que Data API está habilitada.
-3. Confirmar que `public` figura entre los esquemas expuestos.
-4. Mantener las concesiones SQL mínimas ya aplicadas y las políticas RLS activas.
+URL: `https://omeouaazswhsvdhaltqq.supabase.co/functions/v1/session-api`
 
-No habilitar acceso para `anon` ni publicar una clave `service_role` en clientes.
+Autenticación: `@supabase/server` con `auth: "user"`. El gateway JWT está desactivado para esta función porque el SDK valida el JWT y crea un cliente con el contexto RLS del usuario. No se utiliza una clave privilegiada.
+
+Acciones:
+- `create_session` / `new_start`
+- `get_session`
+- `pause_session`
+- `resume_session`
+- `append_user_message`
+- `list_messages`
+
+Contrato detallado: [SESSION_API.md](./SESSION_API.md).
+
+## Pendiente de configuración del proyecto
+
+La exposición de `public` en Data API no se pudo confirmar desde la consulta SQL. Antes de conectar los clientes, revisar [Data API Settings](https://supabase.com/dashboard/project/omeouaazswhsvdhaltqq/integrations/data_api/settings):
+
+1. Confirmar que Data API esté habilitada.
+2. Confirmar que `public` esté entre los esquemas expuestos.
+3. Mantener las concesiones SQL mínimas y RLS activas.
+
+No habilitar acceso anónimo ni publicar claves secretas en los clientes.
 
 ## No implementado todavía
 
-- No hay usuarios de aplicación ni sesiones de conversación reales.
-- No se configuró el proveedor de autenticación (correo, Google, etc.).
-- No se conectó web ni Android.
-- No hay Edge Functions ni orquestador de conversación.
+- No hay frontend web ni aplicación Android conectados.
+- No se configuró el flujo de autenticación de usuarios (registro, login, confirmación o OAuth).
+- No hay orquestador de conversación ni integración con proveedor de modelos.
+- No hay respuestas de anfitrión/viajero generadas y persistidas por backend.
 - No hay extracción automática de memoria, selección de viajeros ni brújula implementadas.
-- No se cargó todavía el catálogo de viajeros.
+- No se cargó el catálogo de viajeros.
+- No se probó todavía el flujo completo con un usuario real autenticado.
 
-La base de datos es el cimiento persistente, no la aplicación completa.
-
-
-## Ajuste de seguridad adicional
-
-La revisión de privilegios detectó permisos heredados por defecto para el rol `anon`. Se revocaron los privilegios de `anon` y `public` sobre las tablas actuales y se ajustaron los privilegios por defecto para futuras tablas, funciones y secuencias. Se verificó que:
-
-- `anon` no puede leer sesiones.
-- `public` no puede leer sesiones.
-- `authenticated` conserva el acceso previsto, sujeto a RLS.
-- `authenticated` puede insertar mensajes, pero no modificarlos.
+La base de datos y la primera API están desplegadas. Todavía no equivalen a una aplicación funcional completa.
