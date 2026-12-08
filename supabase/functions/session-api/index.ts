@@ -21,7 +21,7 @@ function isUuid(value: unknown): value is string {
 const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-  const userId = ctx.userClaims?.sub;
+  const userId = ctx.userClaims?.id;
   if (typeof userId !== "string") return json({ error: "Unauthorized" }, 401);
 
   let body: Record<string, unknown>;
