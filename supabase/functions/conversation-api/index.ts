@@ -31,6 +31,15 @@ type Decision = {
     arrival_reason?: string | null;
   } | null;
   content: string;
+  transition: "none" | "depart_current" | "reject_current";
+  invitation?: {
+    canonical_name: string;
+    traveler_type: string;
+    disambiguation?: string | null;
+    time_context?: string | null;
+    connection_type: string;
+    explanation: string;
+  } | null;
 };
 
 function summarizeModelOutput(raw: string): Record<string, unknown> {
@@ -85,6 +94,21 @@ function parseDecision(raw: string): Decision {
         typeof traveler.traveler_type !== "string" || traveler.traveler_type.trim().length === 0) {
       throw new Error("invalid_model_output");
     }
+    const transition = item.transition === "depart_current" || item.transition === "reject_current" ? item.transition : "none";
+    const rawInvitation = item.invitation && typeof item.invitation === "object" && !Array.isArray(item.invitation)
+      ? item.invitation as Record<string, unknown> : null;
+    const invitation = rawInvitation && typeof rawInvitation.canonical_name === "string" &&
+      rawInvitation.canonical_name.trim() && typeof rawInvitation.traveler_type === "string" &&
+      typeof rawInvitation.connection_type === "string" && typeof rawInvitation.explanation === "string"
+      ? {
+          canonical_name: rawInvitation.canonical_name.trim().slice(0, 240),
+          traveler_type: rawInvitation.traveler_type.trim().slice(0, 80),
+          disambiguation: typeof rawInvitation.disambiguation === "string" ? rawInvitation.disambiguation.slice(0, 500) : null,
+          time_context: typeof rawInvitation.time_context === "string" ? rawInvitation.time_context.slice(0, 500) : null,
+          connection_type: rawInvitation.connection_type.trim().slice(0, 120),
+          explanation: rawInvitation.explanation.trim().slice(0, 1000),
+        }
+      : null;
     return {
       participant_role: "traveler",
       traveler: {
@@ -95,9 +119,12 @@ function parseDecision(raw: string): Decision {
         arrival_reason: typeof traveler.arrival_reason === "string" ? traveler.arrival_reason.slice(0, 1000) : null,
       },
       content: item.content.trim(),
+      transition,
+      invitation,
     };
   }
-  return { participant_role: "host", traveler: null, content: item.content.trim() };
+  const transition = item.transition === "depart_current" || item.transition === "reject_current" ? item.transition : "none";
+  return { participant_role: "host", traveler: null, content: item.content.trim(), transition };
 }
 
 function normalizeTravelerType(value: string): string {
@@ -269,9 +296,21 @@ Schema:
     "time_context": "string or null",
     "arrival_reason": "string or null"
   },
-  "content": "the complete natural-language response in Spanish"
+  "content": "the complete natural-language response in Spanish",
+  "transition": "none" | "depart_current" | "reject_current",
+  "invitation": null | {
+    "canonical_name": "string", "traveler_type": "string",
+    "disambiguation": "string or null", "time_context": "string or null",
+    "connection_type": "string", "explanation": "string"
+  }
 }
 Use role "host" when no traveler should appear or when continuing as host. Use "traveler" only when a specific traveler should genuinely enter or continue. For a traveler, content must be spoken directly in that traveler's own voice, not narrated about them.
+
+SESSION TRANSITIONS: Set transition="depart_current" when the current traveler is clearly saying goodbye, the user asks to speak with the host, or the encounter is explicitly ending. Set transition="reject_current" when the user rejects the present traveler. Otherwise use "none". Never keep a departed or rejected traveler present. A departed traveler must not return in the same session; a rejected traveler must never be selected again in that session.
+
+TRAVELER INVITATIONS: A traveler may optionally invite one other traveler only when the connection adds a genuinely distinct and useful perspective. Keep invitation null unless the current traveler explicitly and naturally invites someone. The current traveler still speaks this turn; the invited traveler is marked as pending and should take the next assistant turn, unless the user redirects or rejects the invitation. Include the precise identity and explain the conceptual connection. Do not invite merely to satisfy a quota.
+
+IDENTITY DISAMBIGUATION: If a name or title can reasonably refer to an author, fictional character, work, or other entity and the user's wording does not identify which one, respond as host with one brief clarification instead of guessing. When the user explicitly says "the character", "the author", or names the work, honor that distinction. Never silently substitute author for character or character for author.
 
 EPISTEMIC RULES: Never invent biographical facts, quotations, memories, relationships, private thoughts, or historical events. Do not present plausible details as documented. Before using first-person autobiographical narration, ensure the episode is well-attested. Distinguish documented fact, interpretation, and imaginative reconstruction whenever the distinction matters. If uncertain, qualify or omit; never claim to have checked sources unless an actual source check occurred. Do not fabricate exact quotations. Respect historical limits and the traveler's lifetime.
 
@@ -393,9 +432,14 @@ Do not introduce a traveler on the first user turn of a new session. Existing tr
       const priorState = travelerState.find((item: any) => item.traveler_id === travelerId);
       if (priorState?.status === "rejected") {
         decision = {
-          participant_role: "host",
-          traveler: null,
-          content: "No voy a insistir con ese viajero. Sigamos por otro camino.",
+          participant_role: "host", traveler: null,
+          content: "No voy a insistir con ese viajero. Sigamos por otro camino.", transition: "none",
+        };
+        travelerId = null;
+      } else if (priorState?.status === "departed") {
+        decision = {
+          participant_role: "host", traveler: null,
+          content: "Ese viajero ya se despidió de este encuentro. Podemos continuar por otro camino.", transition: "none",
         };
         travelerId = null;
       } else if (!priorState || priorState.status !== "present") {
@@ -410,6 +454,11 @@ Do not introduce a traveler on the first user turn of a new session. Existing tr
           await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "traveler_presence_failed", p_retryable: true });
           return json({ error: "Could not update traveler presence" }, 503);
         }
+        await admin.from("session_events").insert({
+          session_id: body.session_id, event_type: "traveler_arrived",
+          payload: { traveler_id: travelerId, canonical_name: decision.traveler.canonical_name, arrival_reason: decision.traveler.arrival_reason },
+          source_message_id: userMessage.id,
+        });
       }
     }
 
@@ -435,6 +484,76 @@ Do not introduce a traveler on the first user turn of a new session. Existing tr
       usage: completion.usage,
       durationMs,
     });
+
+    // Persist explicit departure/rejection as durable session state, not just prose.
+    const currentPresent = travelerState.filter((item: any) => item.status === "present");
+    const transitionTargetId = decision.participant_role === "traveler" ? travelerId :
+      (currentPresent.length ? currentPresent[currentPresent.length - 1].traveler_id : null);
+    if (decision.transition !== "none" && transitionTargetId) {
+      const nextStatus = decision.transition === "reject_current" ? "rejected" : "departed";
+      const { data: transitioned, error: transitionError } = await admin.from("session_travelers")
+        .update({ status: nextStatus, departed_at: new Date().toISOString() })
+        .eq("session_id", body.session_id).eq("traveler_id", transitionTargetId).eq("status", "present")
+        .select("traveler_id").maybeSingle();
+      if (transitionError) console.error("traveler transition failed", transitionError.code);
+      if (transitioned) {
+        await admin.from("session_events").insert({
+          session_id: body.session_id,
+          event_type: nextStatus === "rejected" ? "traveler_rejected" : "traveler_departed",
+          payload: { traveler_id: transitionTargetId, reason: decision.transition },
+          source_message_id: completed?.assistant_message?.id ?? null,
+        });
+      }
+    }
+
+    // A natural invitation creates a durable connection and a pending next speaker.
+    if (decision.participant_role === "traveler" && travelerId && decision.invitation) {
+      const invitedSlug = slugify(decision.invitation.canonical_name);
+      const { data: invitedExisting } = await userDb.from("travelers").select("id, canonical_name")
+        .ilike("canonical_name", decision.invitation.canonical_name).limit(1).maybeSingle();
+      let invitedId: string | null = invitedExisting?.id ?? null;
+      if (!invitedId) {
+        const { data: createdInvitee } = await admin.from("travelers").upsert({
+          slug: invitedSlug, canonical_name: decision.invitation.canonical_name,
+          traveler_type: normalizeTravelerType(decision.invitation.traveler_type),
+          disambiguation: decision.invitation.disambiguation, time_context: decision.invitation.time_context,
+          knowledge_profile: {}, source_status: "unverified", is_active: true,
+        }, { onConflict: "slug", ignoreDuplicates: true }).select("id").maybeSingle();
+        invitedId = createdInvitee?.id ?? null;
+        if (!invitedId) {
+          const { data: bySlug } = await userDb.from("travelers").select("id").eq("slug", invitedSlug).maybeSingle();
+          invitedId = bySlug?.id ?? null;
+        }
+      }
+      const invitedState = travelerState.find((item: any) => item.traveler_id === invitedId);
+      if (invitedId && invitedId !== travelerId && invitedState?.status !== "rejected" && invitedState?.status !== "departed") {
+        await admin.from("session_travelers").upsert({
+          session_id: body.session_id, traveler_id: invitedId, status: "present",
+          arrival_reason: decision.invitation.explanation, source_message_ids: [completed?.assistant_message?.id].filter(Boolean),
+        }, { onConflict: "session_id,traveler_id" });
+        await admin.from("traveler_connections").insert({
+          session_id: body.session_id, from_traveler_id: travelerId, to_traveler_id: invitedId,
+          connection_type: decision.invitation.connection_type, explanation: decision.invitation.explanation,
+          initiated_by: "traveler", source_message_ids: [completed?.assistant_message?.id].filter(Boolean),
+        });
+        await admin.from("session_events").insert({
+          session_id: body.session_id, event_type: "traveler_invoked_traveler",
+          payload: { from_traveler_id: travelerId, to_traveler_id: invitedId, canonical_name: decision.invitation.canonical_name, explanation: decision.invitation.explanation },
+          source_message_id: completed?.assistant_message?.id ?? null,
+        });
+        await admin.from("sessions").update({
+          active_state: { ...(session.active_state ?? {}), pending_invitation: {
+            traveler_id: invitedId, canonical_name: decision.invitation.canonical_name,
+            invited_by: decision.traveler?.canonical_name ?? null, explanation: decision.invitation.explanation,
+          } },
+        }).eq("id", body.session_id);
+      }
+    } else if ((session.active_state ?? {}).pending_invitation) {
+      // Any user redirection or completed next turn consumes the pending invitation.
+      const nextState = { ...(session.active_state ?? {}) };
+      delete nextState.pending_invitation;
+      await admin.from("sessions").update({ active_state: nextState }).eq("id", body.session_id);
+    }
 
     let assistantMessage = completed?.assistant_message ?? null;
     if (assistantMessage?.traveler_id) {
