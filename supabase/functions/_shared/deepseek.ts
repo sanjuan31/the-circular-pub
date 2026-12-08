@@ -32,7 +32,10 @@ export class DeepSeekError extends Error {
       | "invalid_model"
       | "timeout"
       | "provider_error"
-      | "invalid_response",
+      | "invalid_response"
+      | "invalid_provider_json"
+      | "no_completion_choices"
+      | "empty_completion",
     message: string,
   ) {
     super(message);
@@ -88,7 +91,7 @@ export async function createDeepSeekCompletion(
         model,
         messages,
         stream: false,
-        thinking: { type: "enabled" },
+        // Structured conversational output does not need chain-of-thought. Disabling\n        // thinking preserves the token budget for the JSON response itself.\n        thinking: { type: "disabled" },
         // The orchestration layer parses this response; require valid JSON at provider level.
         response_format: { type: "json_object" },
         max_tokens: Math.min(
@@ -108,19 +111,19 @@ export async function createDeepSeekCompletion(
     try {
       payload = await response.json();
     } catch {
-      throw new DeepSeekError("invalid_response", "DeepSeek returned invalid JSON.");
+      throw new DeepSeekError("invalid_provider_json", "DeepSeek returned invalid JSON.");
     }
 
     const choices = payload.choices;
     if (!Array.isArray(choices) || choices.length === 0) {
-      throw new DeepSeekError("invalid_response", "DeepSeek returned no completion choices.");
+      throw new DeepSeekError("no_completion_choices", "DeepSeek returned no completion choices.");
     }
 
     const choice = choices[0] as Record<string, unknown>;
     const message = choice.message as Record<string, unknown> | undefined;
     const content = message?.content;
     if (typeof content !== "string" || content.trim().length === 0) {
-      throw new DeepSeekError("invalid_response", "DeepSeek returned an empty completion.");
+      throw new DeepSeekError("empty_completion", "DeepSeek returned an empty completion.");
     }
 
     const usage = (payload.usage ?? {}) as Record<string, unknown>;
