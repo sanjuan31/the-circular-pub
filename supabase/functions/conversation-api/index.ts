@@ -93,6 +93,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
 
   const userDb = ctx.supabase;
   const admin = ctx.supabaseAdmin;
+  let activeTurnId: string | null = null;
 
   try {
     // This RPC verifies ownership and atomically records the user message + turn.
@@ -141,6 +142,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       }
       return json({ user_message: userMessage, turn: { status: claimed?.turn?.status ?? "processing", replayed: true } }, 202);
     }
+    activeTurnId = turn.id;
 
     const { data: session, error: sessionError } = await userDb.from("sessions")
       .select("id, status, mode, active_state, memory_version")
@@ -323,6 +325,15 @@ Use role "host" when no traveler should appear or when continuing as host. Use "
     }, 201);
   } catch (error) {
     const safeCode = error instanceof DeepSeekError ? error.code : "conversation_internal_error";
+    if (activeTurnId) {
+      try {
+        await admin.rpc("fail_conversation_turn", {
+          p_turn_id: activeTurnId,
+          p_error_code: safeCode,
+          p_retryable: true,
+        });
+      } catch { /* best-effort failure recording */ }
+    }
     console.error("conversation-api failed", safeCode);
     // Best effort: the turn may not yet have been claimed if an earlier operation failed.
     return json({
