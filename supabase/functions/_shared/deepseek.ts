@@ -20,6 +20,8 @@ export interface DeepSeekResult {
     promptTokens: number | null;
     completionTokens: number | null;
     totalTokens: number | null;
+    promptCacheHitTokens: number | null;
+    promptCacheMissTokens: number | null;
   };
 }
 
@@ -128,6 +130,8 @@ export async function createDeepSeekCompletion(
         promptTokens: nullableNumber(usage.prompt_tokens),
         completionTokens: nullableNumber(usage.completion_tokens),
         totalTokens: nullableNumber(usage.total_tokens),
+        promptCacheHitTokens: nullableNumber(usage.prompt_cache_hit_tokens),
+        promptCacheMissTokens: nullableNumber(usage.prompt_cache_miss_tokens),
       },
     };
   } catch (error) {
