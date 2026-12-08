@@ -125,18 +125,18 @@ export async function createDeepSeekCompletion(
     const message = choice.message as Record<string, unknown> | undefined;
     const content = message?.content;
     const usage = (payload.usage ?? {}) as Record<string, unknown>;
-    if (typeof content !== "string" || content.trim().length === 0) {
-      const finishReason = typeof choice.finish_reason === "string" ? choice.finish_reason : "unknown";
+    const finishReason = typeof choice.finish_reason === "string" ? choice.finish_reason : "unknown";
+    if ((typeof content !== "string" || content.trim().length === 0) && finishReason !== "stop") {
       const completionTokens = nullableNumber(usage.completion_tokens) ?? 0;
       const promptTokens = nullableNumber(usage.prompt_tokens) ?? 0;
-      throw new DeepSeekError(
-        "empty_completion",
-        `DeepSeek returned empty JSON output (finish_reason=${finishReason}, completion_tokens=${completionTokens}, prompt_tokens=${promptTokens}).`,
-      );
+      throw new DeepSeekError("empty_completion", `DeepSeek returned no usable completion (finish_reason=${finishReason}, completion_tokens=${completionTokens}, prompt_tokens=${promptTokens}).`);
     }
 
+    // DeepSeek JSON Output may blank content when generated text is not recognized as JSON.
+    // Let the orchestration layer perform its bounded structured retry.
+
     return {
-      content: content.trim(),
+      content: typeof content === "string" ? content.trim() : "",
       model: typeof payload.model === "string" ? payload.model : model,
       finishReason: typeof choice.finish_reason === "string" ? choice.finish_reason : null,
       usage: {
