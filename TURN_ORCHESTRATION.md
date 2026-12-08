@@ -2,7 +2,7 @@
 
 ## Estado
 
-Diseño técnico del siguiente incremento, con el primer componente de proveedor ya creado. **El adaptador DeepSeek existe en el repositorio, pero todavía no está integrado en un orquestador ni desplegado.** La generación conversacional real aún no está habilitada.
+Diseño técnico del siguiente incremento, con el primer componente de proveedor ya creado. **El adaptador DeepSeek existe en el repositorio, pero todavía no está integrado en un orquestador ni desplegado.** El ledger transaccional de turnos ya está implementado en Supabase; la generación conversacional real aún no está habilitada.
 
 ## 1. Objetivo y límites
 
@@ -61,7 +61,7 @@ Comprueba límites de contenido, privacidad, rechazo, salida del modo simulació
 1. **Autenticar.** Validar JWT del usuario en el servidor.
 2. **Validar solicitud.** Exigir `session_id`, contenido no vacío y `idempotency_key` UUID. Rechazar roles, traveler_id, estado narrativo o instrucciones privilegiadas enviados por el cliente.
 3. **Comprobar propiedad y estado.** Recuperar la sesión bajo contexto RLS del usuario; aceptar solo sesiones activas.
-4. **Registrar el mensaje original.** Guardarlo con la RPC atómica existente. La clave de idempotencia identifica el mensaje de usuario. Si ya fue procesado, devolver el resultado existente en lugar de ejecutar otro turno.
+4. **Registrar el mensaje original y el turno.** Usar `begin_conversation_turn`, que crea ambos en una transacción bajo bloqueo de sesión. La clave de idempotencia identifica el turno. Si ya existe, recuperar su estado y no lanzar una segunda generación.
 5. **Resolver comandos explícitos.** Detectar «Análisis», «Detén la simulación» y «From the top» con reglas deterministas. «From the top» crea una sesión limpia y no hereda viajeros ni temas de la anterior; conserva solo preferencias permanentes permitidas.
 6. **Cargar contexto.** Obtener estado activo, últimos mensajes, memoria versionada, preferencias explícitas, viajeros presentes/rechazados y fuentes pertinentes.
 7. **Construir paquete limitado.** Priorizar reglas permanentes, estado de sesión, hilo vivo, ficha del viajero presente y fragmentos recientes relevantes. No volcar toda la transcripción ni toda la biblioteca al prompt.
@@ -120,9 +120,7 @@ Los errores deben distinguir autenticación, propiedad inexistente, sesión paus
 
 ## 6. Persistencia y cambios necesarios
 
-Las tablas actuales ya contemplan sesiones, mensajes, viajeros por sesión, eventos, hilos, conexiones y snapshots. La API actual permite guardar mensajes del usuario, pero no respuestas privilegiadas del anfitrión o viajeros.
-
-Antes de implementar el endpoint hay que revisar el DDL remoto y decidir cómo registrar la unidad de trabajo del turno. Se recomienda añadir una entidad `conversation_turns` o equivalente con:
+Las tablas actuales contemplan sesiones, mensajes, viajeros por sesión, eventos, hilos, conexiones y snapshots. **`conversation_turns` ya está creada y aplicada remotamente**, con:
 
 - `id`, `session_id`, `user_id`;
 - `idempotency_key` única por sesión/usuario;
@@ -131,11 +129,13 @@ Antes de implementar el endpoint hay que revisar el DDL remoto y decidir cómo r
 - `participant_role` y `traveler_id` decididos por servidor;
 - `error_code` no sensible y marcas temporales.
 
-La escritura privilegiada debe ser mínima y explícita. Opción preferida para el primer incremento: Edge Function autenticada con `withSupabase({ auth: "user" })`; comprobar propiedad/estado mediante el cliente de usuario y usar el cliente administrativo disponible en el contexto solo para insertar los mensajes/eventos generados por el servidor después de esa comprobación. Encapsular estas escrituras en una función de repositorio y no exponer nunca la clave secreta al cliente. No crear una función `SECURITY DEFINER` genérica ni abrir permisos amplios para resolver la escritura.
+La escritura privilegiada es mínima y explícita. La Edge Function se autentica con `withSupabase({ auth: "user" })`, verifica propiedad/estado con `ctx.supabase` y usa `ctx.supabaseAdmin` solo para leer/escribir lo que el cliente no puede modificar. La clave administrativa nunca sale del backend.
 
-La clave única del turno y una transacción/RPC controlada deben impedir dos generaciones concurrentes para la misma solicitud. Si el proveedor responde pero falla la persistencia, el turno debe quedar recuperable sin generar otra respuesta silenciosamente.
+`begin_conversation_turn` es una RPC `SECURITY DEFINER` acotada porque el cliente ya no tiene INSERT directo en `messages` ni acceso al ledger. Comprueba `auth.uid()`, propiedad de la sesión, estado activo, longitud e idempotencia; usa `search_path` vacío y SQL estático. `complete_conversation_turn` es `SECURITY INVOKER`, con ejecución concedida únicamente a `service_role`, y confirma mensaje de respuesta + estado completado en una transacción. No existe una función privilegiada genérica.
 
-No modificar las tablas actuales hasta inspeccionar sus definiciones, restricciones, políticas y funciones RPC remotas. Cualquier cambio de esquema debe tener migración SQL versionada y verificación de RLS/advisors.
+El advisor señala intencionalmente las dos RPC `SECURITY DEFINER` expuestas a `authenticated`; deben permanecer estrechamente acotadas y cubiertas por pruebas de autorización. `conversation_turns` tiene RLS habilitado, sin políticas ni grants para clientes: el acceso es exclusivamente de backend.
+
+La clave única del turno y el bloqueo de sesión impiden crear dos turnos para la misma clave. La siguiente etapa debe implementar la reclamación atómica del turno (`received`/`failed_retryable` → `processing`) y la recuperación de turnos abandonados. Cualquier cambio adicional debe tener migración versionada y verificación de RLS/advisors.
 
 ## 7. Estado narrativo y comandos
 
@@ -260,16 +260,15 @@ Pruebas mínimas:
 
 ## 12. Secuencia de implementación
 
-1. Inspeccionar el esquema remoto, RPC, RLS y API actual.
-2. Confirmar la exposición Data API de `public` en el dashboard; no asumir que está habilitada. El cambio de Supabase de 2026 desactiva la exposición automática de tablas nuevas.
-3. Añadir la tabla de turnos y las funciones transaccionales mínimas, con migración versionada.
-4. Implementar y probar el repositorio de mensajes de servidor sin proveedor LLM.
-5. Proveedor elegido: DeepSeek. Adaptador inicial creado en `supabase/functions/_shared/deepseek.ts`; `deepseek-flash` es el valor predeterminado.
-6. Confirmar la presencia del secreto `DEEPSEEK_API_KEY` en Supabase y probar el adaptador desde backend, sin revelar la credencial.
-7. Implementar la persistencia de turnos y el acceso seguro para mensajes generados por el servidor.
-8. Implementar Conversation Orchestrator y conectar el Model Adapter.
-9. Ejecutar pruebas de seguridad, idempotencia, rechazo, comandos y continuidad.
-10. Conectar primero un cliente de prueba autenticado; después web y Android.
+1. Confirmar la exposición Data API de `public` en el dashboard; no asumir que está habilitada.
+2. Implementar la reclamación idempotente de turnos, la recuperación de turnos abandonados y el repositorio de mensajes de backend.
+3. Proveedor elegido: DeepSeek. Adaptador inicial creado en `supabase/functions/_shared/deepseek.ts`; `deepseek-flash` es el valor predeterminado.
+4. Implementar `conversation-api` autenticada con `ctx.supabase` y `ctx.supabaseAdmin`.
+5. Integrar contexto de sesión, protocolo, manifiesto, memoria y selección de viajeros.
+6. Conectar el Model Adapter, validar las respuestas y persistirlas con `complete_conversation_turn`.
+7. Confirmar la presencia del secreto `DEEPSEEK_API_KEY` y probar desde backend solo cuando se autorice una llamada que pueda consumir saldo.
+8. Ejecutar pruebas de seguridad, idempotencia, concurrencia, rechazo, comandos y continuidad.
+9. Conectar primero un cliente de prueba autenticado; después web y Android.
 
 ## 13. Criterio de finalización
 
