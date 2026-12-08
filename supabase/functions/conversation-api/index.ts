@@ -1,0 +1,340 @@
+import { withSupabase } from "npm:@supabase/server@^1";
+import { createDeepSeekCompletion, DeepSeekError } from "../_shared/deepseek.ts";
+import { buildConversationContext, type ContextMessage } from "../_shared/conversation-context.ts";
+import { recordModelUsage } from "../_shared/model-usage.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+type Decision = {
+  participant_role: "host" | "traveler";
+  traveler?: {
+    canonical_name: string;
+    traveler_type: string;
+    disambiguation?: string | null;
+    time_context?: string | null;
+    arrival_reason?: string | null;
+  } | null;
+  content: string;
+};
+
+function parseDecision(raw: string): Decision {
+  const trimmed = raw.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "");
+  let value: unknown;
+  try {
+    value = JSON.parse(trimmed);
+  } catch {
+    const first = trimmed.indexOf("{");
+    const last = trimmed.lastIndexOf("}");
+    if (first < 0 || last <= first) throw new Error("invalid_model_output");
+    value = JSON.parse(trimmed.slice(first, last + 1));
+  }
+  if (!value || typeof value !== "object") throw new Error("invalid_model_output");
+  const item = value as Record<string, unknown>;
+  if ((item.participant_role !== "host" && item.participant_role !== "traveler") ||
+      typeof item.content !== "string" || item.content.trim().length === 0 ||
+      item.content.length > 20000) {
+    throw new Error("invalid_model_output");
+  }
+  if (item.participant_role === "traveler") {
+    const traveler = item.traveler as Record<string, unknown> | null;
+    if (!traveler || typeof traveler.canonical_name !== "string" ||
+        traveler.canonical_name.trim().length === 0 ||
+        typeof traveler.traveler_type !== "string" || traveler.traveler_type.trim().length === 0) {
+      throw new Error("invalid_model_output");
+    }
+    return {
+      participant_role: "traveler",
+      traveler: {
+        canonical_name: traveler.canonical_name.trim().slice(0, 240),
+        traveler_type: traveler.traveler_type.trim().slice(0, 80),
+        disambiguation: typeof traveler.disambiguation === "string" ? traveler.disambiguation.slice(0, 500) : null,
+        time_context: typeof traveler.time_context === "string" ? traveler.time_context.slice(0, 500) : null,
+        arrival_reason: typeof traveler.arrival_reason === "string" ? traveler.arrival_reason.slice(0, 1000) : null,
+      },
+      content: item.content.trim(),
+    };
+  }
+  return { participant_role: "host", traveler: null, content: item.content.trim() };
+}
+
+function slugify(value: string): string {
+  const slug = value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 100);
+  return slug || "traveler";
+}
+
+const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  const userId = ctx.userClaims?.sub;
+  if (typeof userId !== "string") return json({ error: "Unauthorized" }, 401);
+
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400); }
+  if (!isUuid(body.session_id)) return json({ error: "A valid session_id is required" }, 400);
+  if (!isUuid(body.idempotency_key)) return json({ error: "A valid idempotency_key is required" }, 400);
+  if (typeof body.content !== "string" || !body.content.trim()) return json({ error: "Message content cannot be empty" }, 400);
+  if (body.content.length > 20000) return json({ error: "Message is too long" }, 413);
+
+  const userDb = ctx.supabase;
+  const admin = ctx.supabaseAdmin;
+
+  try {
+    // This RPC verifies ownership and atomically records the user message + turn.
+    const { data: begun, error: beginError } = await userDb.rpc("begin_conversation_turn", {
+      p_session_id: body.session_id,
+      p_content: body.content,
+      p_idempotency_key: body.idempotency_key,
+    });
+    if (beginError) {
+      if (beginError.code === "P0002") return json({ error: "Session not found" }, 404);
+      if (beginError.code === "42501") return json({ error: "Not authorized" }, 403);
+      if (beginError.code === "55000") return json({ error: "Session is not active" }, 409);
+      if (beginError.code === "22023") return json({ error: "Idempotency conflict or invalid message" }, 409);
+      console.error("begin turn failed", beginError.code);
+      return json({ error: "Could not begin conversation turn" }, 500);
+    }
+
+    const turn = begun?.turn;
+    const userMessage = begun?.user_message;
+    if (!turn?.id || !userMessage?.id) return json({ error: "Could not initialize turn" }, 500);
+
+    if (begun.replayed && turn.status === "completed" && turn.assistant_message_id) {
+      const { data: previous } = await userDb.from("messages")
+        .select("id, sequence_number, role, traveler_id, content, metadata, created_at")
+        .eq("id", turn.assistant_message_id).maybeSingle();
+      return json({ user_message: userMessage, assistant_message: previous, turn: { status: "completed", replayed: true } });
+    }
+    if (begun.replayed && turn.status === "processing") {
+      return json({ user_message: userMessage, turn: { status: "processing", replayed: true } }, 202);
+    }
+
+    const { data: claimed, error: claimError } = await admin.rpc("claim_conversation_turn", {
+      p_turn_id: turn.id,
+      p_stale_after_seconds: 120,
+    });
+    if (claimError) {
+      console.error("claim turn failed", claimError.code);
+      return json({ error: "Could not claim conversation turn" }, 500);
+    }
+    if (!claimed?.claimed) {
+      if (claimed?.reason === "completed" && claimed.turn?.assistant_message_id) {
+        const { data: previous } = await userDb.from("messages")
+          .select("id, sequence_number, role, traveler_id, content, metadata, created_at")
+          .eq("id", claimed.turn.assistant_message_id).maybeSingle();
+        return json({ user_message: userMessage, assistant_message: previous, turn: { status: "completed", replayed: true } });
+      }
+      return json({ user_message: userMessage, turn: { status: claimed?.turn?.status ?? "processing", replayed: true } }, 202);
+    }
+
+    const { data: session, error: sessionError } = await userDb.from("sessions")
+      .select("id, status, mode, active_state, memory_version")
+      .eq("id", body.session_id).maybeSingle();
+    if (sessionError || !session || session.status !== "active") {
+      await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "session_unavailable", p_retryable: false });
+      return json({ error: "Session is not available" }, 409);
+    }
+
+    const [{ data: history, error: historyError }, { data: snapshots, error: memoryError }, { data: sessionTravelers, error: travelersError }] =
+      await Promise.all([
+        userDb.from("messages").select("role, content, sequence_number")
+          .eq("session_id", body.session_id).order("sequence_number", { ascending: false }).limit(24),
+        userDb.from("session_memory_snapshots")
+          .select("summary, current_thread, open_questions, active_travelers, recent_events, version")
+          .eq("session_id", body.session_id).order("version", { ascending: false }).limit(1),
+        userDb.from("session_travelers").select("traveler_id, status, arrival_reason")
+          .eq("session_id", body.session_id),
+      ]);
+    if (historyError || memoryError || travelersError) {
+      await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "context_read_failed", p_retryable: true });
+      return json({ error: "Could not prepare conversation context" }, 503);
+    }
+
+    const travelerIds = (sessionTravelers ?? []).map((item: any) => item.traveler_id).filter(isUuid);
+    let travelerRows: any[] = [];
+    if (travelerIds.length) {
+      const { data } = await userDb.from("travelers")
+        .select("id, canonical_name, traveler_type, disambiguation, time_context")
+        .in("id", travelerIds);
+      travelerRows = data ?? [];
+    }
+    const travelerById = new Map(travelerRows.map((t: any) => [t.id, t]));
+    const travelerState = (sessionTravelers ?? []).map((st: any) => ({
+      ...st,
+      traveler: travelerById.get(st.traveler_id) ?? null,
+    }));
+
+    const orderedHistory = (history ?? []).slice().reverse() as ContextMessage[];
+    const built = buildConversationContext({
+      userMessage: body.content,
+      sessionId: body.session_id,
+      sessionMode: session.mode,
+      memory: snapshots?.[0] ?? null,
+      activeState: { ...(session.active_state ?? {}), travelers: travelerState },
+      recentMessages: orderedHistory,
+    });
+
+    const outputContract = `Return ONLY one valid JSON object, with no markdown or prose outside it.
+Schema:
+{
+  "participant_role": "host" | "traveler",
+  "traveler": null | {
+    "canonical_name": "string",
+    "traveler_type": "string",
+    "disambiguation": "string or null",
+    "time_context": "string or null",
+    "arrival_reason": "string or null"
+  },
+  "content": "the complete natural-language response in Spanish"
+}
+Use role "host" when no traveler should appear or when continuing as host. Use "traveler" only when a specific traveler should genuinely enter or continue. For a traveler, content must be spoken directly in that traveler's own voice, not narrated about them. Never invent biographical facts. Do not introduce a traveler on the first user turn of a new session. Existing travelers and their statuses are in the supplied session state. Never select a traveler whose status is "rejected". If the user rejects a traveler, answer as host and respect the rejection. The client cannot choose participant identity; this decision is yours under the Pub protocol.`;
+
+    const startedAt = Date.now();
+    const completion = await createDeepSeekCompletion([
+      ...built.messages,
+      { role: "system", content: outputContract },
+    ], { maxOutputTokens: 1600 });
+    const durationMs = Date.now() - startedAt;
+
+    // Parse strictly. No role or traveler ID is ever accepted from the client.
+    let decision: Decision;
+    try {
+      decision = parseDecision(completion.content);
+    } catch {
+      await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "invalid_model_output", p_retryable: true });
+      return json({ error: "The model returned an invalid response; the turn can be retried" }, 502);
+    }
+
+    // Enforce the no-traveler-at-opening rule on the server, not only in the prompt.
+    const priorAssistantCount = orderedHistory.filter((m) => m.role === "host" || m.role === "traveler").length;
+    if (priorAssistantCount === 0 && decision.participant_role === "traveler") {
+      decision = {
+        participant_role: "host",
+        traveler: null,
+        content: "Bienvenido. Este espacio es para conversar sin apuro. ¿Qué te gustaría poner sobre la mesa?",
+      };
+    }
+
+    let travelerId: string | null = null;
+    if (decision.participant_role === "traveler" && decision.traveler) {
+      const normalizedSlug = slugify(decision.traveler.canonical_name);
+      const { data: existing } = await userDb.from("travelers")
+        .select("id, canonical_name")
+        .ilike("canonical_name", decision.traveler.canonical_name)
+        .limit(1).maybeSingle();
+
+      if (existing?.id) {
+        travelerId = existing.id;
+      } else {
+        const { data: inserted, error: insertError } = await admin.from("travelers").upsert({
+          slug: normalizedSlug,
+          canonical_name: decision.traveler.canonical_name,
+          traveler_type: decision.traveler.traveler_type,
+          disambiguation: decision.traveler.disambiguation,
+          time_context: decision.traveler.time_context,
+          knowledge_profile: {},
+          source_status: "unverified",
+          is_active: true,
+        }, { onConflict: "slug", ignoreDuplicates: true }).select("id").maybeSingle();
+        if (insertError) {
+          await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "traveler_registration_failed", p_retryable: true });
+          return json({ error: "Could not register the selected traveler" }, 503);
+        }
+        travelerId = inserted?.id ?? null;
+        if (!travelerId) {
+          const { data: bySlug } = await userDb.from("travelers").select("id")
+            .eq("slug", normalizedSlug).maybeSingle();
+          travelerId = bySlug?.id ?? null;
+        }
+      }
+
+      if (!travelerId) {
+        await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "traveler_resolution_failed", p_retryable: true });
+        return json({ error: "Could not resolve the selected traveler" }, 503);
+      }
+
+      const priorState = travelerState.find((item: any) => item.traveler_id === travelerId);
+      if (priorState?.status === "rejected") {
+        decision = {
+          participant_role: "host",
+          traveler: null,
+          content: "No voy a insistir con ese viajero. Sigamos por otro camino.",
+        };
+        travelerId = null;
+      } else if (!priorState || priorState.status !== "present") {
+        const { error: presenceError } = await admin.from("session_travelers").upsert({
+          session_id: body.session_id,
+          traveler_id: travelerId,
+          status: "present",
+          arrival_reason: decision.traveler.arrival_reason,
+          source_message_ids: [userMessage.id],
+        }, { onConflict: "session_id,traveler_id" });
+        if (presenceError) {
+          await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "traveler_presence_failed", p_retryable: true });
+          return json({ error: "Could not update traveler presence" }, 503);
+        }
+      }
+    }
+
+    const { data: completed, error: completeError } = await admin.rpc("complete_conversation_turn", {
+      p_turn_id: turn.id,
+      p_content: decision.content,
+      p_role: decision.participant_role,
+      p_traveler_id: travelerId,
+      p_metadata: { model: completion.model, finish_reason: completion.finishReason },
+    });
+    if (completeError) {
+      console.error("complete turn failed", completeError.code);
+      await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "persistence_failed", p_retryable: true });
+      return json({ error: "Could not save the assistant response; the turn can be retried" }, 503);
+    }
+
+    await recordModelUsage(admin, {
+      userId,
+      sessionId: body.session_id,
+      turnId: turn.id,
+      model: completion.model,
+      callKind: "main",
+      usage: completion.usage,
+      durationMs,
+    });
+
+    return json({
+      user_message: userMessage,
+      assistant_message: completed?.assistant_message ?? null,
+      session: { id: session.id, status: session.status, mode: session.mode, memory_version: session.memory_version },
+      turn: { status: "completed", replayed: false },
+      context: { omitted_message_count: built.omittedMessageCount, estimated_input_tokens: built.estimatedInputTokens },
+    }, 201);
+  } catch (error) {
+    const safeCode = error instanceof DeepSeekError ? error.code : "conversation_internal_error";
+    console.error("conversation-api failed", safeCode);
+    // Best effort: the turn may not yet have been claimed if an earlier operation failed.
+    return json({
+      error: error instanceof DeepSeekError && error.code === "missing_api_key"
+        ? "The model provider is not configured"
+        : "Conversation could not be completed",
+      retryable: true,
+    }, error instanceof DeepSeekError && error.code === "missing_api_key" ? 503 : 502);
+  }
+});
+
+Deno.serve((req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  return handler(req);
+});
