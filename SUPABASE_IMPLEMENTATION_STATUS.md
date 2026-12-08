@@ -14,7 +14,7 @@ Fecha: 2026-12-08
 
 ## Base de datos implementada
 
-Nueve migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
+Diez migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 
 1. `20261208094000_initial_circular_pub_schema.sql`
 2. `20261208094017_index_remaining_foreign_keys.sql`
@@ -33,6 +33,7 @@ Nueve migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 - `sessions`: sesiones propiedad de cada usuario.
 - `messages`: mensajes ordenados, con clave de idempotencia.
 - `conversation_turns`: ledger privado de procesamiento, reintentos e idempotencia por turno.
+- `model_usage_events`: registro privado de tokens, caché, duración y costo estimado por llamada al modelo; no almacena prompts ni respuestas.
 - `session_travelers`: presencia, despedida o rechazo de viajeros.
 - `session_events`: sucesos de sesión.
 - `concept_threads`: hilos conceptuales.
@@ -104,6 +105,17 @@ No habilitar acceso anónimo ni publicar claves secretas en los clientes.
 - Adaptador inicial creado en `supabase/functions/_shared/deepseek.ts`: lee la clave en runtime, usa `https://api.deepseek.com`, predetermina `deepseek-flash`, aplica timeout, usa 1.600 tokens como salida predeterminada (con techo técnico de 4.096 si el orquestador justifica un override) y normaliza la respuesta.
 - El adaptador está versionado en GitHub, pero aún no está conectado a una Edge Function, desplegado ni probado contra DeepSeek.
 
+## Constructor de contexto y medición de consumo
+
+Implementado y versionado:
+- `supabase/functions/_shared/conversation-context.ts`: compone instrucciones del Pub, memoria compacta, estado y hasta 24 mensajes recientes; objetivo preventivo de 6.000 tokens estimados y 21.000 caracteres. Recorta primero los mensajes más antiguos y preserva instrucciones y mensaje actual.
+- `supabase/functions/_shared/model-usage.ts`: calcula costo estimado por llamada con tarifa/modelo y nivel horario; usa métricas de caché cuando el proveedor las devuelve; registra eventos sin contenido conversacional.
+- `supabase/functions/_shared/deepseek.ts`: normaliza `prompt_cache_hit_tokens` y `prompt_cache_miss_tokens` además de los tokens totales.
+- Migración `20261208103331_create_server_only_model_usage_events.sql` aplicada y versionada.
+- Se verificó RLS habilitado: `anon` y `authenticated` no pueden leer ni insertar; `service_role` puede insertar.
+
+Límites: el cálculo previo de tokens es aproximado por caracteres; el dato autoritativo será el uso devuelto por DeepSeek. Los días festivos chinos dentro de una ventana pico se clasifican conservadoramente como pico, lo que puede sobreestimar ligeramente. El constructor y el registro aún no están conectados a un endpoint porque `conversation-api` todavía no existe.
+
 ## No implementado todavía
 
 - No hay frontend web ni aplicación Android conectados.
@@ -133,4 +145,4 @@ Estimación con tarifas oficiales de DeepSeek Flash consultadas el 2026-12-08, f
 - 6.000 entrada + 1.600 salida: USD 0,00186 por turno.
 - 12.000 entrada + 3.000 salida: USD 0,00360 por turno.
 
-Las tarifas pico duplican esos importes. La caché puede reducir la parte repetida de la entrada, pero no se presupone un porcentaje. Estas cifras son estimaciones, no consumo medido. El límite de entrada de 6.000 tokens está definido como responsabilidad del constructor de contexto/orquestador y todavía no está implementado ni medido. No se ha realizado una llamada de prueba a DeepSeek ni se ha desplegado el orquestador.
+Las tarifas pico duplican esos importes. La caché puede reducir la parte repetida de la entrada, pero no se presupone un porcentaje. Estas cifras son estimaciones, no consumo medido. El límite de entrada de 6.000 tokens está definido como responsabilidad del constructor de contexto/orquestador y todavía no está implementado ni medido. No se ha realizado una llamada de prueba a DeepSeek ni se ha desplegado el orquestador. El constructor de contexto y la telemetría están listos como módulos compartidos, pero falta integrarlos en `conversation-api`.
