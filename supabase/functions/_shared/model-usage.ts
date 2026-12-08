@@ -12,7 +12,7 @@ export interface ProviderUsage {
 
 export interface UsageAdminClient {
   from(table: string): {
-    insert(row: Record<string, unknown>): Promise<{ error: { code?: string } | null }>;
+    insert(row: Record<string, unknown>): PromiseLike<{ error: { code?: string } | null }>;
   };
 }
 
@@ -89,7 +89,8 @@ export async function recordModelUsage(
   const cacheHitTokens = nonNegativeInteger(event.usage.promptCacheHitTokens);
   const cacheMissTokens = nonNegativeInteger(event.usage.promptCacheMissTokens);
 
-  const { error } = await admin.from("model_usage_events").insert({
+  try {
+    const { error } = await admin.from("model_usage_events").insert({
     user_id: event.userId,
     session_id: event.sessionId,
     turn_id: event.turnId,
@@ -107,9 +108,12 @@ export async function recordModelUsage(
     created_at: occurredAt.toISOString(),
   });
 
-  if (error) {
-    // Telemetry failure must not leak provider data or fail an otherwise valid turn.
+    if (error) {
+      // Telemetry failure must not leak provider data or fail an otherwise valid turn.
+      return { recorded: false, estimatedCostUsd };
+    }
+    return { recorded: true, estimatedCostUsd };
+  } catch {
     return { recorded: false, estimatedCostUsd };
   }
-  return { recorded: true, estimatedCostUsd };
 }
