@@ -59,7 +59,7 @@ Once migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 
 ## API desplegada
 
-Edge Function `session-api`, versión 5, estado `ACTIVE` (verificado en Supabase el 2026-12-08).
+Edge Functions `session-api` versión 5 y `conversation-api` versión 1, ambas `ACTIVE` (verificado en Supabase el 2026-12-08).
 
 URL: `https://omeouaazswhsvdhaltqq.supabase.co/functions/v1/session-api`
 
@@ -73,7 +73,7 @@ Acciones:
 - `append_user_message`
 - `list_messages`
 
-Contrato detallado: [SESSION_API.md](./SESSION_API.md).
+Contrato detallado: [SESSION_API.md](./SESSION_API.md).\n\n### Orquestación conversacional desplegada\n\n`conversation-api`, versión 1, está desplegada en `https://omeouaazswhsvdhaltqq.supabase.co/functions/v1/conversation-api`. Exige JWT validado por `withSupabase({ auth: "user" })`; gateway JWT verification permanece desactivada porque la función valida internamente la sesión.\n\nContrato: [CONVERSATION_API.md](./CONVERSATION_API.md).\n\nLa función integra `begin_conversation_turn`, `claim_conversation_turn`, `complete_conversation_turn` y `fail_conversation_turn`; lee historial/memoria/estado bajo RLS, construye contexto acotado, llama al adaptador DeepSeek, valida la salida JSON, registra identidades/presencia de viajeros cuando corresponde, persiste la respuesta y registra uso agregado. La recuperación de turnos abandonados y las repeticiones idempotentes están contempladas.
 
 ## Pendiente de configuración del proyecto
 
@@ -105,7 +105,7 @@ No habilitar acceso anónimo ni publicar claves secretas en los clientes.
 - Documentación oficial: [API](https://api-docs.deepseek.com/), [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/), [Modelos y precios](https://api-docs.deepseek.com/quick_start/pricing/).
 - El usuario informó que guardó el secreto `DEEPSEEK_API_KEY` en Supabase Edge Functions Secrets. La herramienta disponible no permite inspeccionar secretos, por lo que su presencia y validez todavía no se verificaron.
 - Adaptador inicial creado en `supabase/functions/_shared/deepseek.ts`: lee la clave en runtime, usa `https://api.deepseek.com`, predetermina `deepseek-flash`, aplica timeout, usa 1.600 tokens como salida predeterminada (con techo técnico de 4.096 si el orquestador justifica un override) y normaliza la respuesta.
-- El adaptador está versionado en GitHub, pero aún no está conectado a una Edge Function, desplegado ni probado contra DeepSeek.
+- El adaptador está integrado en `conversation-api` y desplegado. No se ha realizado todavía una llamada real a DeepSeek.
 
 ## Constructor de contexto y medición de consumo
 
@@ -116,19 +116,19 @@ Implementado y versionado:
 - Migración `20261208103331_create_server_only_model_usage_events.sql` aplicada y versionada.
 - Se verificó RLS habilitado: `anon` y `authenticated` no pueden leer ni insertar; `service_role` puede leer e insertar, pero no actualizar, borrar ni truncar. La telemetría es append-only.
 
-Límites: el cálculo previo de tokens es aproximado por caracteres; el dato autoritativo será el uso devuelto por DeepSeek. Los días festivos chinos dentro de una ventana pico se clasifican conservadoramente como pico, lo que puede sobreestimar ligeramente. El constructor y el registro aún no están conectados a un endpoint porque `conversation-api` todavía no existe.
+Límites: el cálculo previo de tokens es aproximado por caracteres; el dato autoritativo será el uso devuelto por DeepSeek. Los días festivos chinos dentro de una ventana pico se clasifican conservadoramente como pico, lo que puede sobreestimar ligeramente. El constructor y el registro están conectados a `conversation-api`. La telemetría solo se escribe después de una generación exitosa.
 
 ## No implementado todavía
 
 - No hay frontend web ni aplicación Android conectados.
 - No se configuró el flujo de autenticación de usuarios (registro, login, confirmación o OAuth).
-- No hay orquestador de conversación desplegado ni integración activa con proveedor de modelos.
-- No hay respuestas de anfitrión/viajero generadas y persistidas por backend.
+- `conversation-api` está desplegada e integrada con DeepSeek, pero la integración no se ha ejercitado con una llamada real.
+- El código para generar y persistir respuestas de anfitrión/viajero está desplegado; todavía no se ha validado end-to-end.
 - No hay extracción automática de memoria, selección de viajeros ni brújula implementadas.
 - No se cargó ningún catálogo de candidatos. El universo de viajeros se mantiene abierto y la ecuación de Ramiro orientará su emergencia desde el conocimiento del modelo. Las tablas `travelers` y `traveler_sources` se reservan para registrar apariciones efectivas y procedencia, no para precargar el universo.
 - No se probó todavía el flujo completo con un usuario real autenticado.
 
-La base de datos incluye ahora el ledger transaccional y la separación de escrituras cliente/backend. La primera API sigue desplegada, pero todavía no hay orquestador ni conversación generativa funcional.
+La base de datos incluye el ledger transaccional y la separación de escrituras cliente/backend. Las dos Edge Functions están desplegadas. La conversación generativa está implementada en código, pero su funcionamiento real queda pendiente de una prueba autenticada y una primera llamada autorizada al proveedor.
 
 
 ## Presupuesto inicial de tokens y costos
@@ -147,4 +147,4 @@ Estimación con tarifas oficiales de DeepSeek Flash consultadas el 2026-12-08, f
 - 6.000 entrada + 1.600 salida: USD 0,00186 por turno.
 - 12.000 entrada + 3.000 salida: USD 0,00360 por turno.
 
-Las tarifas pico duplican esos importes. La caché puede reducir la parte repetida de la entrada, pero no se presupone un porcentaje. Estas cifras son estimaciones, no consumo medido. El límite de entrada de 6.000 tokens está definido como responsabilidad del constructor de contexto/orquestador y todavía no está implementado ni medido. No se ha realizado una llamada de prueba a DeepSeek ni se ha desplegado el orquestador. El constructor de contexto y la telemetría están listos como módulos compartidos, pero falta integrarlos en `conversation-api`.
+Las tarifas pico duplican esos importes. La caché puede reducir la parte repetida de la entrada, pero no se presupone un porcentaje. Estas cifras son estimaciones, no consumo medido. El límite de entrada de 6.000 tokens está implementado como preflight aproximado en el constructor de contexto; la medición autoritativa llegará desde DeepSeek. No se ha realizado una llamada de prueba a DeepSeek. El constructor, el adaptador y la telemetría están integrados en `conversation-api` y desplegados, pendientes de validación end-to-end.
