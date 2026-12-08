@@ -14,7 +14,7 @@ Fecha: 2026-12-08
 
 ## Base de datos implementada
 
-Diez migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
+Once migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 
 1. `20261208094000_initial_circular_pub_schema.sql`
 2. `20261208094017_index_remaining_foreign_keys.sql`
@@ -26,6 +26,7 @@ Diez migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 8. `20261208101803_reject_null_assistant_participant_role.sql`
 9. `20261208101849_add_atomic_conversation_turn_claim_and_failure.sql`
 10. `20261208103331_create_server_only_model_usage_events.sql`
+11. `20261208103508_enforce_append_only_model_usage_events.sql`
 
 ### Tablas
 
@@ -113,7 +114,7 @@ Implementado y versionado:
 - `supabase/functions/_shared/model-usage.ts`: calcula costo estimado por llamada con tarifa/modelo y nivel horario; usa métricas de caché cuando el proveedor las devuelve; registra eventos sin contenido conversacional.
 - `supabase/functions/_shared/deepseek.ts`: normaliza `prompt_cache_hit_tokens` y `prompt_cache_miss_tokens` además de los tokens totales.
 - Migración `20261208103331_create_server_only_model_usage_events.sql` aplicada y versionada.
-- Se verificó RLS habilitado: `anon` y `authenticated` no pueden leer ni insertar; `service_role` puede insertar.
+- Se verificó RLS habilitado: `anon` y `authenticated` no pueden leer ni insertar; `service_role` puede leer e insertar, pero no actualizar, borrar ni truncar. La telemetría es append-only.
 
 Límites: el cálculo previo de tokens es aproximado por caracteres; el dato autoritativo será el uso devuelto por DeepSeek. Los días festivos chinos dentro de una ventana pico se clasifican conservadoramente como pico, lo que puede sobreestimar ligeramente. El constructor y el registro aún no están conectados a un endpoint porque `conversation-api` todavía no existe.
 
