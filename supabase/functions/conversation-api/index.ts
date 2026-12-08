@@ -96,11 +96,34 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   let activeTurnId: string | null = null;
 
   try {
+    // If the immediately preceding attempt for this exact text failed retryably,
+    // reuse its idempotency key so retrying does not append a duplicate user message.
+    let effectiveIdempotencyKey = body.idempotency_key;
+    if (typeof effectiveIdempotencyKey === "string") {
+      const { data: failedTurn } = await admin.from("conversation_turns")
+        .select("idempotency_key, user_message_id")
+        .eq("session_id", body.session_id)
+        .eq("user_id", userId)
+        .eq("status", "failed_retryable")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (failedTurn?.idempotency_key && failedTurn.user_message_id) {
+        const { data: failedMessage } = await admin.from("messages")
+          .select("content")
+          .eq("id", failedTurn.user_message_id)
+          .maybeSingle();
+        if (failedMessage?.content === body.content) {
+          effectiveIdempotencyKey = failedTurn.idempotency_key;
+        }
+      }
+    }
+
     // This RPC verifies ownership and atomically records the user message + turn.
     const { data: begun, error: beginError } = await userDb.rpc("begin_conversation_turn", {
       p_session_id: body.session_id,
       p_content: body.content,
-      p_idempotency_key: body.idempotency_key,
+      p_idempotency_key: effectiveIdempotencyKey,
     });
     if (beginError) {
       if (beginError.code === "P0002") return json({ error: "Session not found" }, 404);
