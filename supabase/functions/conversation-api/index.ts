@@ -279,21 +279,65 @@ CONVERSATIONAL RULES: Do not turn a user's personal disclosure into automatic th
 
 Do not introduce a traveler on the first user turn of a new session. Existing travelers and their statuses are in the supplied session state. Never select a traveler whose status is "rejected". If the user rejects a traveler, answer as host and respect the rejection. The client cannot choose participant identity; this decision is yours under the Pub protocol.`;
 
-    const startedAt = Date.now();
-    const completion = await createDeepSeekCompletion([
+    const baseMessages = [
       ...built.messages,
-      { role: "system", content: outputContract },
-    ], { maxOutputTokens: 1600 });
-    const durationMs = Date.now() - startedAt;
+      { role: "system" as const, content: outputContract },
+    ];
+    const firstStartedAt = Date.now();
+    let completion = await createDeepSeekCompletion(baseMessages, { maxOutputTokens: 1600 });
+    let durationMs = Date.now() - firstStartedAt;
 
-    // Parse strictly. No role or traveler ID is ever accepted from the client.
+    // Parse strictly. If the provider violates JSON mode, make one bounded repair
+    // attempt with the same conversation context; never relax the output contract.
     let decision: Decision;
+    let retriedInvalidOutput = false;
     try {
       decision = parseDecision(completion.content);
     } catch {
-      console.error("invalid model output", summarizeModelOutput(completion.content));
-      await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "invalid_model_output", p_retryable: true });
-      return json({ error: "The model returned an invalid response; the turn can be retried" }, 502);
+      retriedInvalidOutput = true;
+      console.error("invalid model output; attempting one structured retry", {
+        ...summarizeModelOutput(completion.content),
+        finish_reason: completion.finishReason,
+      });
+      await recordModelUsage(admin, {
+        userId,
+        sessionId: body.session_id,
+        turnId: turn.id,
+        model: completion.model,
+        callKind: "other",
+        usage: completion.usage,
+        durationMs,
+      });
+
+      const retryStartedAt = Date.now();
+      completion = await createDeepSeekCompletion([
+        ...baseMessages,
+        {
+          role: "system",
+          content: "Your previous response did not satisfy the required JSON schema. Produce the complete response again now. Return exactly one valid JSON object with participant_role, traveler, and content. Do not explain the correction. Preserve every Pub, epistemic, historical, and conversational rule from the preceding instructions.",
+        },
+      ], { maxOutputTokens: 2400 });
+      durationMs += Date.now() - retryStartedAt;
+
+      try {
+        decision = parseDecision(completion.content);
+      } catch {
+        console.error("structured retry also returned invalid output", {
+          ...summarizeModelOutput(completion.content),
+          finish_reason: completion.finishReason,
+        });
+        await recordModelUsage(admin, {
+          userId,
+          sessionId: body.session_id,
+          turnId: turn.id,
+          model: completion.model,
+          callKind: "other",
+          usage: completion.usage,
+          durationMs: Date.now() - retryStartedAt,
+        });
+        await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "invalid_model_output", p_retryable: true });
+        return json({ error: "The model could not produce a valid response; the turn can be retried" }, 502);
+      }
     }
 
     // Enforce the no-traveler-at-opening rule on the server, not only in the prompt.
@@ -372,7 +416,7 @@ Do not introduce a traveler on the first user turn of a new session. Existing tr
       p_content: decision.content,
       p_role: decision.participant_role,
       p_traveler_id: travelerId,
-      p_metadata: { model: completion.model, finish_reason: completion.finishReason },
+      p_metadata: { model: completion.model, finish_reason: completion.finishReason, structured_retry: retriedInvalidOutput },
     });
     if (completeError) {
       console.error("complete turn failed", completeError.code);
@@ -385,7 +429,7 @@ Do not introduce a traveler on the first user turn of a new session. Existing tr
       sessionId: body.session_id,
       turnId: turn.id,
       model: completion.model,
-      callKind: "main",
+      callKind: retriedInvalidOutput ? "other" : "main",
       usage: completion.usage,
       durationMs,
     });
