@@ -153,8 +153,27 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       }
 
       const messages = (data ?? []).reverse();
+      const travelerIds = [...new Set(messages
+        .map((message: any) => message.traveler_id)
+        .filter((id: unknown): id is string => typeof id === "string"))];
+      let travelerById = new Map<string, any>();
+      if (travelerIds.length) {
+        const { data: travelers, error: travelerError } = await supabase
+          .from("travelers")
+          .select("id, canonical_name, traveler_type, disambiguation, time_context")
+          .in("id", travelerIds);
+        if (travelerError) {
+          console.error("list message travelers failed", travelerError.code);
+          return json({ error: "Could not retrieve traveler identities" }, 500);
+        }
+        travelerById = new Map((travelers ?? []).map((traveler: any) => [traveler.id, traveler]));
+      }
+      const enrichedMessages = messages.map((message: any) => ({
+        ...message,
+        traveler: message.traveler_id ? travelerById.get(message.traveler_id) ?? null : null,
+      }));
       return json({
-        messages,
+        messages: enrichedMessages,
         has_more: messages.length === limit,
         next_before_sequence: messages.length ? messages[0].sequence_number : null,
       });
