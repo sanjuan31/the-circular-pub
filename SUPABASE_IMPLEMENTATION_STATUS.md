@@ -82,6 +82,16 @@ No habilitar acceso anónimo ni publicar claves secretas en los clientes.
 - El esquema remoto fue inspeccionado para confirmar las columnas y restricciones de sesiones, mensajes, viajeros, eventos y snapshots. Todavía no se aplicaron cambios de esquema para los turnos.
 - Se confirmó que `session-api` es la única Edge Function activa; no existe aún `conversation-api`.
 
+## Proveedor de modelos elegido
+
+- Proveedor: DeepSeek.
+- Integración prevista: API compatible con OpenAI desde una Edge Function.
+- Base URL: `https://api.deepseek.com`.
+- Modelos actuales a evaluar: `deepseek-flash` y `deepseek-v4-pro`.
+- Documentación oficial: [API](https://api-docs.deepseek.com/), [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/).
+- La clave API todavía no está configurada en Supabase.
+- No se desplegó aún el adaptador ni el orquestador y no se ha realizado una llamada de prueba a DeepSeek.
+
 ## No implementado todavía
 
 - No hay frontend web ni aplicación Android conectados.
