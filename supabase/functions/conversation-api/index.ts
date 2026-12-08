@@ -374,7 +374,7 @@ Use role "host" when no traveler should appear or when continuing as host. Use "
         });
       } catch { /* best-effort failure recording */ }
     }
-    console.error("conversation-api failed", safeCode);
+    console.error("conversation-api failed", safeCode, error instanceof DeepSeekError ? error.message : "");
     // Best effort: the turn may not yet have been claimed if an earlier operation failed.
     return json({
       error: error instanceof DeepSeekError && error.code === "missing_api_key"
