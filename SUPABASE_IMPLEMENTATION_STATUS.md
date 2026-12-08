@@ -148,3 +148,19 @@ Estimación con tarifas oficiales de DeepSeek Flash consultadas el 2026-12-08, f
 - 12.000 entrada + 3.000 salida: USD 0,00360 por turno.
 
 Las tarifas pico duplican esos importes. La caché puede reducir la parte repetida de la entrada, pero no se presupone un porcentaje. Estas cifras son estimaciones, no consumo medido. El límite de entrada de 6.000 tokens está implementado como preflight aproximado en el constructor de contexto; la medición autoritativa llegará desde DeepSeek. No se ha realizado una llamada de prueba a DeepSeek. El constructor, el adaptador y la telemetría están integrados en `conversation-api` y desplegados, pendientes de validación end-to-end.
+
+
+## Actualización de consola de prueba — 2026-12-08
+
+La consola ya no se sirve desde Supabase Edge Functions. La antigua `test-console` presentó reiteradamente respuestas interpretadas como `text/plain` por el navegador. Para evitar esa ruta, se creó una página web independiente en `web-test/index.html` y un servidor HTTP mínimo en `server.js`, publicados en Railway.
+
+- URL de la consola: https://pub-test-console-production.up.railway.app/
+- Proyecto Railway: `The Circular Pub Web Test` (`7c542681-a36d-4fc5-bead-b9ec2e6a7878`).
+- Servicio: `pub-test-console` (`aa1efefa-eb9d-4890-b044-cda55de2aa71`).
+- Deployment: `af8786c5-205c-4eeb-884b-44cab6f34f39`, estado `SUCCESS`.
+- Health check: `Online`, una réplica activa, cero fallos recientes y cero alertas.
+- Dominio Railway asignado al puerto 3000.
+- La página estática llama directamente a Supabase Auth, `session-api` y `conversation-api`; no contiene la clave DeepSeek ni credenciales de servidor.
+- La confirmación del usuario antes de cada llamada generativa se mantiene.
+
+La publicación está desplegada y saludable, pero la apertura HTTP final desde el navegador del usuario sigue pendiente. La antigua Edge Function `test-console` permanece desplegada pero ya no debe utilizarse como interfaz.
