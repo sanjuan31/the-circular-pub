@@ -2,7 +2,7 @@
 
 ## Estado
 
-Primera API desplegada en Supabase Edge Functions. Es compartida por web y Android y exige un usuario autenticado.
+API de gestión de sesiones desplegada en Supabase Edge Functions. Es compartida por web y Android y exige un usuario autenticado. Para enviar mensajes y recibir una respuesta generada, usar la API complementaria [CONVERSATION_API.md](./CONVERSATION_API.md).
 
 - Function: `session-api`
 - URL: `https://omeouaazswhsvdhaltqq.supabase.co/functions/v1/session-api`
@@ -90,9 +90,9 @@ const { data: saved, error: saveError } = await supabase.functions.invoke("sessi
 if (saveError) throw saveError;
 ```
 
-## Límites actuales
+## Límites de esta API
 
-Esta API es la primera capa de persistencia, no el orquestador conversacional.
+Esta función gestiona sesiones e historial; no es el orquestador conversacional. La generación de respuestas corresponde a `conversation-api`.
 
 Todavía no:
 - genera respuestas con un modelo;
@@ -101,4 +101,4 @@ Todavía no:
 - gestiona login, registro, confirmación de correo o proveedores OAuth;
 - implementa streaming de respuestas.
 
-Los mensajes se guardan como fuente primaria. El siguiente incremento debe incorporar la orquestación del turno y el registro de la respuesta del anfitrión/viajero sin permitir que el cliente suplante esos roles.
+Los mensajes guardados por esta función siguen siendo fuente primaria. La ruta de conversación generativa está documentada por separado en [CONVERSATION_API.md](./CONVERSATION_API.md); su primera versión está desplegada, pero aún no fue validada end-to-end con un usuario autenticado ni una llamada real al proveedor.
