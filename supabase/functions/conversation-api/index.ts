@@ -384,9 +384,19 @@ Use role "host" when no traveler should appear or when continuing as host. Use "
       durationMs,
     });
 
+    let assistantMessage = completed?.assistant_message ?? null;
+    if (assistantMessage?.traveler_id) {
+      const { data: traveler, error: travelerError } = await userDb.from("travelers")
+        .select("id, canonical_name, traveler_type, disambiguation, time_context")
+        .eq("id", assistantMessage.traveler_id)
+        .maybeSingle();
+      if (travelerError) console.error("assistant traveler lookup failed", travelerError.code);
+      assistantMessage = { ...assistantMessage, traveler: traveler ?? null };
+    }
+
     return json({
       user_message: userMessage,
-      assistant_message: completed?.assistant_message ?? null,
+      assistant_message: assistantMessage,
       session: { id: session.id, status: session.status, mode: session.mode, memory_version: session.memory_version },
       turn: { status: "completed", replayed: false },
       context: { omitted_message_count: built.omittedMessageCount, estimated_input_tokens: built.estimatedInputTokens },
