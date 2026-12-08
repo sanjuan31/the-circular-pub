@@ -121,10 +121,6 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
         .eq("id", turn.assistant_message_id).maybeSingle();
       return json({ user_message: userMessage, assistant_message: previous, turn: { status: "completed", replayed: true } });
     }
-    if (begun.replayed && turn.status === "processing") {
-      return json({ user_message: userMessage, turn: { status: "processing", replayed: true } }, 202);
-    }
-
     const { data: claimed, error: claimError } = await admin.rpc("claim_conversation_turn", {
       p_turn_id: turn.id,
       p_stale_after_seconds: 120,
@@ -134,6 +130,9 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       return json({ error: "Could not claim conversation turn" }, 500);
     }
     if (!claimed?.claimed) {
+      if (claimed?.reason === "failed_terminal") {
+        return json({ user_message: userMessage, turn: { status: "failed_terminal", replayed: true } }, 409);
+      }
       if (claimed?.reason === "completed" && claimed.turn?.assistant_message_id) {
         const { data: previous } = await userDb.from("messages")
           .select("id, sequence_number, role, traveler_id, content, metadata, created_at")
@@ -228,7 +227,7 @@ Use role "host" when no traveler should appear or when continuing as host. Use "
       decision = {
         participant_role: "host",
         traveler: null,
-        content: "Bienvenido. Este espacio es para conversar sin apuro. ¿Qué te gustaría poner sobre la mesa?",
+        content: "Te escucho. Podemos empezar por donde quieras.",
       };
     }
 
