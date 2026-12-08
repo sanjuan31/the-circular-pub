@@ -2,7 +2,7 @@
 
 ## Estado
 
-Diseño técnico del siguiente incremento, con el primer componente de proveedor ya creado. **El adaptador DeepSeek existe en el repositorio, pero todavía no está integrado en un orquestador ni desplegado.** El ledger transaccional de turnos ya está implementado en Supabase; la generación conversacional real aún no está habilitada.
+Diseño y estado de la primera implementación. **`conversation-api` versión 2 está desplegada** y conecta ledger de turnos, constructor de contexto, adaptador DeepSeek, validación JSON, persistencia de respuestas y telemetría. El despliegue compila, pero no se ha realizado una llamada generativa real ni una prueba end-to-end autenticada.
 
 ## 1. Objetivo y límites
 
@@ -70,14 +70,14 @@ Comprueba límites de contenido, privacidad, rechazo, salida del modo simulació
 2. **Validar solicitud.** Exigir `session_id`, contenido no vacío y `idempotency_key` UUID. Rechazar roles, traveler_id, estado narrativo o instrucciones privilegiadas enviados por el cliente.
 3. **Comprobar propiedad y estado.** Recuperar la sesión bajo contexto RLS del usuario; aceptar solo sesiones activas.
 4. **Registrar el mensaje original y el turno.** Usar `begin_conversation_turn`, que crea ambos en una transacción bajo bloqueo de sesión. La clave de idempotencia identifica el turno. Si ya existe, recuperar su estado y no lanzar una segunda generación.
-5. **Resolver comandos explícitos.** Detectar «Análisis», «Detén la simulación» y «From the top» con reglas deterministas. «From the top» crea una sesión limpia y no hereda viajeros ni temas de la anterior; conserva solo preferencias permanentes permitidas.
+5. **Resolver comandos explícitos.** El contrato del modelo incluye «Análisis», «Detén la simulación» y «From the top», pero en esta primera versión todavía no existe un parser determinista que cambie el modo o cree una sesión nueva ante esos comandos. «From the top» debe resolverse en un incremento posterior antes de considerar completo este requisito.
 6. **Cargar contexto.** Obtener estado activo, últimos mensajes, memoria versionada, preferencias explícitas, viajeros presentes/rechazados y fuentes pertinentes.
 7. **Construir paquete limitado.** `conversation-context.ts` compone las reglas permanentes del Pub, la ecuación de Ramiro como brújula simbólica, la memoria compacta y hasta 24 mensajes recientes. No consulta catálogo de viajeros ni vuelca la transcripción completa. El límite de preflight es 6.000 tokens estimados y 21.000 caracteres; conserva siempre las instrucciones y el mensaje actual, recortando primero el historial más antiguo. La estimación por caracteres es preventiva: los tokens informados por DeepSeek son la medición real.
 8. **Decidir el participante.** El orquestador evalúa si responde el viajero presente, el anfitrión o si corresponde una llegada/convocatoria. En una sesión nueva, no propone a nadie al inicio. Si no hay razón suficiente, el anfitrión mantiene la continuidad discretamente.
 9. **Resolver desde el corpus abierto.** La ecuación de Ramiro orienta al modelo para reconocer una presencia pertinente en su conocimiento; no se recorren candidatos precargados. Recuperar fuentes externas solo cuando la precisión factual lo requiera.
 10. **Generar.** El camino normal realiza una sola llamada principal: decide si corresponde anfitrión/viajero y redacta la intervención. El rol y la identidad se validan en servidor, nunca se aceptan del cliente.
 11. **Validar salida.** Verificar rol, identidad del viajero, longitud, formato, rechazo, salida, afirmaciones factuales sensibles y que no se haya convertido en entrevista genérica.
-12. **Persistir respuesta y cambios.** Guardar mensaje del anfitrión/viajero, eventos, presencia/despedida/rechazo, convocatoria, conexiones, hilos y snapshot. Las escrituras del asistente se realizan solo desde backend confiable.
+12. **Persistir respuesta y cambios.** La primera versión guarda la respuesta del anfitrión/viajero y registra la presencia de un viajero nuevo o reactivado. Todavía no escribe eventos narrativos, despedidas/rechazos, convocatorias, conexiones, hilos ni snapshots. Las escrituras del asistente se realizan solo desde backend confiable.
 13. **Responder.** Devolver mensaje, estado actualizado, identificadores y metadatos mínimos al cliente.
 14. **Recuperación.** Si falla generación, conservar el mensaje de usuario y marcar el turno como recuperable; permitir reintento idempotente sin duplicar el mensaje. Si falla la memoria, responder igualmente y reconstruirla después desde mensajes/eventos.
 
@@ -217,7 +217,7 @@ Archivo: `supabase/functions/_shared/deepseek.ts`.
 
 El módulo ya está versionado en GitHub. Lee `DEEPSEEK_API_KEY` solo desde el entorno de Edge Functions, usa `https://api.deepseek.com` y `deepseek-flash` por defecto, limita la salida a 4.096 tokens, establece un timeout de 45 segundos y normaliza contenido, motivo de finalización y uso de tokens. No devuelve al cliente los cuerpos de error del proveedor.
 
-Este módulo todavía no es invocado por `session-api` ni por un `conversation-api`; tampoco se ha probado contra una clave real. No desplegarlo como endpoint público aislado.
+Este módulo es invocado por `conversation-api` y está desplegado. Todavía no se ha probado contra una clave real.
 
 ### Responsabilidades del adaptador
 
@@ -280,7 +280,7 @@ Implementación inicial versionada:
 - `supabase/functions/_shared/deepseek.ts`: normaliza tokens y métricas de caché.
 - `supabase/migrations/20261208103331_create_server_only_model_usage_events.sql`: ledger privado de uso.
 
-Estos componentes están versionados y la tabla de telemetría está creada. Todavía no están invocados desde `conversation-api`, porque el orquestador aún no existe.
+Estos componentes están versionados y desplegados dentro de `conversation-api`. La telemetría se escribe tras una generación exitosa; no se ha validado aún con uso real.
 
 ## 10. Seguridad y privacidad
 
@@ -318,7 +318,7 @@ Pruebas mínimas:
 14. Una caída del Memory Builder no impide recuperar la transcripción.
 15. Web y Android observan el mismo estado de sesión.
 
-## 12. Secuencia de implementación
+## 12. Secuencia de implementación y estado
 
 1. Confirmar la exposición Data API de `public` en el dashboard; no asumir que está habilitada.
 2. Implementar el repositorio de mensajes de backend y conectar las RPC existentes: `begin_conversation_turn`, `claim_conversation_turn`, `complete_conversation_turn` y `fail_conversation_turn`.
@@ -332,4 +332,4 @@ Pruebas mínimas:
 
 ## 13. Criterio de finalización
 
-El orquestador estará listo cuando una solicitud autenticada pueda guardar el mensaje del usuario, recuperar el contexto correcto, tomar una decisión de participante conforme al protocolo, generar una respuesta real con un proveedor configurado, persistirla sin suplantación, actualizar memoria/eventos y recuperarse de reintentos y fallos. Hasta entonces, el estado debe comunicarse como diseño o implementación parcial, nunca como conversación funcional.
+El orquestador solo estará listo para pruebas de producto cuando una solicitud autenticada haya generado y persistido una respuesta real, actualizado memoria/eventos y demostrado recuperación de reintentos y fallos. La versión 2 ya tiene el código de la ruta principal desplegado, pero no está validada end-to-end y todavía no actualiza memoria/eventos. No debe presentarse como experiencia conversacional funcional hasta completar esas pruebas.
