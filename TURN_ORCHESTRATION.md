@@ -172,16 +172,45 @@ Orden de prioridad recomendado:
 
 Cada bloque debe tener un límite de tamaño. La transcripción es fuente primaria; el snapshot es una proyección compacta. Si discrepan, prevalecen los mensajes y eventos.
 
-## 9. Proveedor de modelos: decisión pendiente
+## 9. Proveedor de modelos: DeepSeek
 
-El diseño es independiente del proveedor. No se debe desplegar generación ficticia ni dejar un endpoint que aparente funcionar sin un modelo configurado.
+Proveedor elegido: **DeepSeek**. La integración se realizará exclusivamente desde backend mediante un adaptador independiente del resto del Pub.
 
-Antes de activar el Model Adapter se debe decidir:
-- proveedor y modelo;
-- credencial disponible y forma segura de almacenarla;
-- presupuesto máximo por turno/mes;
-- límites de tokens, tiempo de espera y reintentos;
-- política de datos y retención del proveedor.
+### Configuración técnica inicial
+
+- API base: `https://api.deepseek.com`
+- Interfaz inicial: Chat Completions, compatible con el formato OpenAI.
+- Endpoint: `POST /chat/completions`
+- Modelo configurable por secreto/variable de entorno del backend; no fijarlo en el código del cliente.
+- Nombres de modelo publicados actualmente por DeepSeek: `deepseek-flash` y `deepseek-v4-pro`. Verificar disponibilidad, capacidades y precios antes de fijar el modelo de producción.
+- La API admite streaming y llamadas a herramientas; se habilitarán cuando el ciclo de turnos y la validación de herramientas estén implementados.
+
+Documentación oficial:
+- [Quick start y formato compatible](https://api-docs.deepseek.com/)
+- [Chat Completions API](https://api-docs.deepseek.com/api/create-chat-completion/)
+- [Modelos y precios](https://api-docs.deepseek.com/quick_start/pricing)
+
+### Variables y secretos
+
+- `DEEPSEEK_API_KEY`: secreto del proyecto Supabase, solo accesible desde Edge Functions.
+- `DEEPSEEK_BASE_URL`: `https://api.deepseek.com` (configuración no secreta del backend).
+- `DEEPSEEK_MODEL`: nombre de modelo elegido para el entorno.
+- Límites de tokens, timeout, presupuesto y reintentos: configuración explícita del orquestador.
+
+La clave se crea en la plataforma oficial de DeepSeek y se guarda en Supabase Secrets. Nunca se incorpora a GitHub, a variables públicas del frontend ni a la aplicación Android. No pedir ni pegar la clave en el chat.
+
+### Decisión de modelo
+
+No se fija todavía un modelo de producción. Para el primer prototipo se evaluará `deepseek-flash` por latencia y costo; se comparará con `deepseek-v4-pro` en pruebas de calidad conversacional, rigor histórico, seguimiento del protocolo y costo. La elección final debe basarse en pruebas con conversaciones reales del Pub, no solo en benchmarks generales.
+
+### Responsabilidades del adaptador
+
+El adaptador:
+- recibe mensajes y contexto ya preparados por el orquestador;
+- traduce al formato DeepSeek;
+- aplica modelo, límites, timeout y opciones de razonamiento configurados;
+- normaliza contenido, uso de tokens, errores y finalización;
+- nunca decide por sí mismo qué viajero debe aparecer ni modifica el estado del Pub.
 
 La credencial se guarda como secreto del proyecto y solo se lee en backend. Nunca se guarda en GitHub, en variables públicas del frontend ni en la app Android.
 
