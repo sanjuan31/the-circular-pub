@@ -14,7 +14,7 @@ Fecha: 2026-12-08
 
 ## Base de datos implementada
 
-Ocho migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
+Nueve migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 
 1. `20261208094000_initial_circular_pub_schema.sql`
 2. `20261208094017_index_remaining_foreign_keys.sql`
@@ -24,6 +24,7 @@ Ocho migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 6. `20261208095200_require_active_session_for_new_messages.sql`
 7. `20261208101728_create_conversation_turns_and_secure_server_writes.sql`
 8. `20261208101803_reject_null_assistant_participant_role.sql`
+9. `20261208101849_add_atomic_conversation_turn_claim_and_failure.sql`
 
 ### Tablas
 
@@ -47,6 +48,8 @@ Ocho migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 - Se revocó el INSERT directo de `authenticated` sobre `messages`; no pueden suplantar al anfitrión ni a un viajero.
 - `append_session_user_message` y `begin_conversation_turn` son RPC `SECURITY DEFINER` deliberadamente acotadas: exigen `auth.uid()`, verifican propiedad y estado activo, usan `search_path` vacío y no ejecutan SQL dinámico. Solo están concedidas a `authenticated`/`service_role` según corresponda.
 - `complete_conversation_turn` es `SECURITY INVOKER` y solo puede ejecutarla `service_role`; inserta la respuesta y completa el turno en una sola transacción.
+- `claim_conversation_turn` reclama un turno con bloqueo, impide dos procesamientos simultáneos y permite recuperar un `processing` abandonado tras un umbral acotado.
+- `fail_conversation_turn` marca el turno como recuperable o terminal y normaliza el código de error; ambas RPC son `SECURITY INVOKER` y exclusivas de `service_role`.
 - El advisor actual informa dos advertencias por las RPC `SECURITY DEFINER` accesibles a usuarios autenticados y una nota por la tabla privada sin políticas. Son decisiones intencionales y acotadas; no se ocultan como «sin hallazgos».
 - La metadata de funciones, RLS y privilegios fue consultada después de aplicar las migraciones. Todavía falta una prueba funcional con un usuario autenticado real.
 
@@ -82,9 +85,11 @@ No habilitar acceso anónimo ni publicar claves secretas en los clientes.
 
 - Se creó `conversation_turns`, con idempotencia por sesión, vínculo al mensaje de usuario y al mensaje de respuesta, estados de procesamiento, participante decidido por servidor e información de recuperación.
 - `begin_conversation_turn` registra mensaje de usuario y ledger en una transacción; las repeticiones con la misma clave recuperan el turno existente y el mismo contenido. Reutilizar la clave con contenido distinto se rechaza.
+- `claim_conversation_turn` realiza la reclamación exclusiva, incrementa intentos y recupera procesamientos abandonados tras el umbral.
 - `complete_conversation_turn` inserta el mensaje del anfitrión/viajero y marca el turno como completado atómicamente. Solo `service_role` puede ejecutarla; un viajero debe constar como presente en esa sesión.
+- `fail_conversation_turn` registra un error no sensible y deja el turno listo para reintento o lo cierra de forma terminal.
 - La numeración se asigna bajo bloqueo de la sesión.
-- Se verificaron RLS, grants, ACL de las funciones y las ocho migraciones remotas.
+- Se verificaron RLS, grants, ACL de las funciones y las nueve migraciones remotas.
 - `session-api` sigue siendo la única Edge Function activa. `conversation-api` todavía no existe ni está desplegada.
 
 ## Proveedor de modelos elegido
