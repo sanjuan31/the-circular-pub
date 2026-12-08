@@ -28,8 +28,8 @@ Nueve migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 
 ### Tablas
 
-- `travelers`: catálogo común de viajeros.
-- `traveler_sources`: fuentes y referencias documentales.
+- `travelers`: registro de identidades que ya aparecieron efectivamente en sesiones; no es catálogo de candidatos ni limita el universo abierto de viajeros.
+- `traveler_sources`: procedencia documental opcional para verificar o contextualizar viajeros que ya aparecieron; no alimenta una lista cerrada de selección.
 - `sessions`: sesiones propiedad de cada usuario.
 - `messages`: mensajes ordenados, con clave de idempotencia.
 - `conversation_turns`: ledger privado de procesamiento, reintentos e idempotencia por turno.
@@ -111,7 +111,26 @@ No habilitar acceso anónimo ni publicar claves secretas en los clientes.
 - No hay orquestador de conversación desplegado ni integración activa con proveedor de modelos.
 - No hay respuestas de anfitrión/viajero generadas y persistidas por backend.
 - No hay extracción automática de memoria, selección de viajeros ni brújula implementadas.
-- No se cargó el catálogo de viajeros.
+- No se cargó ningún catálogo de candidatos. El universo de viajeros se mantiene abierto y la ecuación de Ramiro orientará su emergencia desde el conocimiento del modelo. Las tablas `travelers` y `traveler_sources` se reservan para registrar apariciones efectivas y procedencia, no para precargar el universo.
 - No se probó todavía el flujo completo con un usuario real autenticado.
 
 La base de datos incluye ahora el ledger transaccional y la separación de escrituras cliente/backend. La primera API sigue desplegada, pero todavía no hay orquestador ni conversación generativa funcional.
+
+
+## Presupuesto inicial de tokens y costos
+
+Se definió en TURN_ORCHESTRATION.md un presupuesto inicial para el prototipo:
+
+- Una llamada principal por turno ordinario; la misma operación orienta la selección con la ecuación de Ramiro y redacta la intervención.
+- Entrada objetivo: hasta 6.000 tokens por turno.
+- Salida objetivo: hasta 1.600 tokens por turno.
+- Memoria compacta; no reenviar la transcripción completa.
+- Extracción de memoria diferida/agrupada, no una llamada adicional por mensaje.
+- Llamadas adicionales solo para verificaciones o tareas justificadas.
+
+Estimación con tarifas oficiales de DeepSeek Flash consultadas el 2026-12-08, fuera de pico y suponiendo entrada sin caché:
+- 3.000 entrada + 600 salida: USD 0,00081 por turno.
+- 6.000 entrada + 1.600 salida: USD 0,00186 por turno.
+- 12.000 entrada + 3.000 salida: USD 0,00360 por turno.
+
+Las tarifas pico duplican esos importes. La caché puede reducir la parte repetida de la entrada, pero no se presupone un porcentaje. Estas cifras son estimaciones, no consumo medido. No se ha realizado una llamada de prueba a DeepSeek ni se ha desplegado el orquestador.
