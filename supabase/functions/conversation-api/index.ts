@@ -308,6 +308,8 @@ Use role "host" when no traveler should appear or when continuing as host. Use "
 
 SESSION TRANSITIONS: Set transition="depart_current" when the current traveler is clearly saying goodbye, the user asks to speak with the host, or the encounter is explicitly ending. Set transition="reject_current" when the user rejects the present traveler. Otherwise use "none". Never keep a departed or rejected traveler present. A departed traveler must not return in the same session; a rejected traveler must never be selected again in that session.
 
+PENDING INVITATION: If session state contains pending_invitation, the invited traveler should take this assistant turn unless the user's new message clearly redirects or rejects the invitation. Do not ignore a pending invitation and continue as the previous traveler.
+
 TRAVELER INVITATIONS: A traveler may optionally invite one other traveler only when the connection adds a genuinely distinct and useful perspective. Keep invitation null unless the current traveler explicitly and naturally invites someone. The current traveler still speaks this turn; the invited traveler is marked as pending and should take the next assistant turn, unless the user redirects or rejects the invitation. Include the precise identity and explain the conceptual connection. Do not invite merely to satisfy a quota.
 
 IDENTITY DISAMBIGUATION: If a name or title can reasonably refer to an author, fictional character, work, or other entity and the user's wording does not identify which one, respond as host with one brief clarification instead of guessing. When the user explicitly says "the character", "the author", or names the work, honor that distinction. Never silently substitute author for character or character for author.
@@ -381,6 +383,28 @@ Do not introduce a traveler on the first user turn of a new session. Existing tr
       }
     }
 
+    // Explicit user intent is authoritative for encounter state transitions.
+    const explicitHostRequest = /(?:quiero|deseo|prefiero)\\s+(?:hablar|conversar|quedarme)\\s+(?:con\\s+)?(?:el\\s+)?anfitri[oó]n|(?:quiero|deseo)\\s+hablar\\s+contigo\\s+como\\s+anfitri[oó]n/i.test(body.content);
+    const explicitRejection = /(?:no\\s+(?:quiero|deseo)\\s+(?:hablar|seguir|continuar)|rechazo)\\b.{0,50}\\b(?:contigo|este\\s+viajero|esta\\s+viajera|conversaci[oó]n)?|\\bret[ií]rate\\b|\\bvete\\b/i.test(body.content);
+    const explicitFarewell = /\\b(?:me\\s+despido|adi[oó]s|hasta\\s+luego|chau|nos\\s+vemos)\\b/i.test(body.content);
+    if (explicitHostRequest) {
+      const present = travelerState.filter((item: any) => item.status === "present");
+      const current = present.length ? present[present.length - 1].traveler : null;
+      decision = {
+        participant_role: "host", traveler: null, transition: "depart_current",
+        content: decision.participant_role === "traveler"
+          ? `Claro. ${current?.canonical_name ?? "El viajero"} se retira; aquí estoy.`
+          : decision.content,
+      };
+    } else if (explicitRejection) {
+      decision = {
+        participant_role: "host", traveler: null, transition: "reject_current",
+        content: "Entendido. No insistiré con este viajero. Seguimos cuando quieras.",
+      };
+    } else if (explicitFarewell && travelerState.some((item: any) => item.status === "present")) {
+      decision.transition = "depart_current";
+    }
+
     // Enforce the no-traveler-at-opening rule on the server, not only in the prompt.
     const priorAssistantCount = orderedHistory.filter((m) => m.role === "host" || m.role === "traveler").length;
     if (priorAssistantCount === 0 && decision.participant_role === "traveler") {
@@ -388,6 +412,7 @@ Do not introduce a traveler on the first user turn of a new session. Existing tr
         participant_role: "host",
         traveler: null,
         content: "Te escucho. Podemos empezar por donde quieras.",
+        transition: "none",
       };
     }
 
