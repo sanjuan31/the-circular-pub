@@ -46,7 +46,7 @@ Once migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 
 ## Seguridad verificada
 
-- RLS habilitado en las 12 tablas, incluida `conversation_turns`.
+- RLS habilitado en las 13 tablas, incluidas `conversation_turns` y `model_usage_events`.
 - `conversation_turns` no tiene políticas para clientes y no concede privilegios a `anon` ni `authenticated`; el ledger queda reservado al backend (`service_role`).
 - Los clientes autenticados conservan lectura RLS de mensajes, eventos, snapshots, viajeros presentes, hilos y conexiones, pero ya no pueden escribir directamente esos estados.
 - Se revocó el INSERT directo de `authenticated` sobre `messages`; no pueden suplantar al anfitrión ni a un viajero.
@@ -124,7 +124,7 @@ Límites: el cálculo previo de tokens es aproximado por caracteres; el dato aut
 - No se configuró el flujo de autenticación de usuarios (registro, login, confirmación o OAuth).
 - `conversation-api` está desplegada e integrada con DeepSeek, pero la integración no se ha ejercitado con una llamada real.
 - El código para generar y persistir respuestas de anfitrión/viajero está desplegado; todavía no se ha validado end-to-end.
-- No hay extracción automática de memoria, selección de viajeros ni brújula implementadas.
+- No hay extracción automática de memoria ni una implementación matemática independiente de la brújula. La primera decisión de anfitrión/viajero está implementada dentro de la llamada principal al modelo, guiada por el protocolo y la ecuación de Ramiro como brújula conceptual; no se consulta un catálogo cerrado ni se ejecuta un ranking separado.
 - No se cargó ningún catálogo de candidatos. El universo de viajeros se mantiene abierto y la ecuación de Ramiro orientará su emergencia desde el conocimiento del modelo. Las tablas `travelers` y `traveler_sources` se reservan para registrar apariciones efectivas y procedencia, no para precargar el universo.
 - No se probó todavía el flujo completo con un usuario real autenticado.
 
