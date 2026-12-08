@@ -2,3 +2,9 @@ project_id = "omeouaazswhsvdhaltqq"
 
 [functions.session-api]
 verify_jwt = false
+
+[functions.conversation-api]
+verify_jwt = false
+
+[functions.test-console]
+verify_jwt = false
