@@ -89,6 +89,8 @@ export async function createDeepSeekCompletion(
         messages,
         stream: false,
         thinking: { type: "enabled" },
+        // The orchestration layer parses this response; require valid JSON at provider level.
+        response_format: { type: "json_object" },
         max_tokens: Math.min(
           MAX_OUTPUT_TOKENS,
           Math.max(1, Math.floor(options.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)),
