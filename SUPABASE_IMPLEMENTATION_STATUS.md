@@ -74,3 +74,13 @@ No habilitar acceso para `anon` ni publicar una clave `service_role` en clientes
 - No se cargó todavía el catálogo de viajeros.
 
 La base de datos es el cimiento persistente, no la aplicación completa.
+
+
+## Ajuste de seguridad adicional
+
+La revisión de privilegios detectó permisos heredados por defecto para el rol `anon`. Se revocaron los privilegios de `anon` y `public` sobre las tablas actuales y se ajustaron los privilegios por defecto para futuras tablas, funciones y secuencias. Se verificó que:
+
+- `anon` no puede leer sesiones.
+- `public` no puede leer sesiones.
+- `authenticated` conserva el acceso previsto, sujeto a RLS.
+- `authenticated` puede insertar mensajes, pero no modificarlos.
