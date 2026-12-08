@@ -33,6 +33,33 @@ type Decision = {
   content: string;
 };
 
+function summarizeModelOutput(raw: string): Record<string, unknown> {
+  const trimmed = raw.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return { json_parse: "failed", output_length: raw.length };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { json_parse: "ok", root_type: Array.isArray(parsed) ? "array" : typeof parsed };
+  }
+  const item = parsed as Record<string, unknown>;
+  const traveler = item.traveler;
+  return {
+    json_parse: "ok",
+    keys: Object.keys(item).slice(0, 12),
+    participant_role_type: typeof item.participant_role,
+    participant_role: typeof item.participant_role === "string" ? item.participant_role.slice(0, 40) : null,
+    content_type: typeof item.content,
+    content_length: typeof item.content === "string" ? item.content.length : null,
+    traveler_type: traveler === null ? "null" : typeof traveler,
+    traveler_keys: traveler && typeof traveler === "object" && !Array.isArray(traveler)
+      ? Object.keys(traveler as Record<string, unknown>).slice(0, 10)
+      : [],
+  };
+}
+
 function parseDecision(raw: string): Decision {
   const trimmed = raw.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "");
   let value: unknown;
@@ -258,6 +285,7 @@ Use role "host" when no traveler should appear or when continuing as host. Use "
     try {
       decision = parseDecision(completion.content);
     } catch {
+      console.error("invalid model output", summarizeModelOutput(completion.content));
       await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "invalid_model_output", p_retryable: true });
       return json({ error: "The model returned an invalid response; the turn can be retried" }, 502);
     }
