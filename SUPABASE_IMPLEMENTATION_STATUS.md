@@ -25,6 +25,7 @@ Diez migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 7. `20261208101728_create_conversation_turns_and_secure_server_writes.sql`
 8. `20261208101803_reject_null_assistant_participant_role.sql`
 9. `20261208101849_add_atomic_conversation_turn_claim_and_failure.sql`
+10. `20261208103331_create_server_only_model_usage_events.sql`
 
 ### Tablas
 
