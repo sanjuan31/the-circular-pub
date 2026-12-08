@@ -101,7 +101,7 @@ No habilitar acceso anónimo ni publicar claves secretas en los clientes.
 - Modelo predeterminado del prototipo: `deepseek-flash`; `deepseek-v4-pro` queda disponible para futuras comparaciones.
 - Documentación oficial: [API](https://api-docs.deepseek.com/), [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/), [Modelos y precios](https://api-docs.deepseek.com/quick_start/pricing/).
 - El usuario informó que guardó el secreto `DEEPSEEK_API_KEY` en Supabase Edge Functions Secrets. La herramienta disponible no permite inspeccionar secretos, por lo que su presencia y validez todavía no se verificaron.
-- Adaptador inicial creado en `supabase/functions/_shared/deepseek.ts`: lee la clave en runtime, usa `https://api.deepseek.com`, predetermina `deepseek-flash`, aplica timeout y límite de salida y normaliza la respuesta.
+- Adaptador inicial creado en `supabase/functions/_shared/deepseek.ts`: lee la clave en runtime, usa `https://api.deepseek.com`, predetermina `deepseek-flash`, aplica timeout, usa 1.600 tokens como salida predeterminada (con techo técnico de 4.096 si el orquestador justifica un override) y normaliza la respuesta.
 - El adaptador está versionado en GitHub, pero aún no está conectado a una Edge Function, desplegado ni probado contra DeepSeek.
 
 ## No implementado todavía
@@ -133,4 +133,4 @@ Estimación con tarifas oficiales de DeepSeek Flash consultadas el 2026-12-08, f
 - 6.000 entrada + 1.600 salida: USD 0,00186 por turno.
 - 12.000 entrada + 3.000 salida: USD 0,00360 por turno.
 
-Las tarifas pico duplican esos importes. La caché puede reducir la parte repetida de la entrada, pero no se presupone un porcentaje. Estas cifras son estimaciones, no consumo medido. No se ha realizado una llamada de prueba a DeepSeek ni se ha desplegado el orquestador.
+Las tarifas pico duplican esos importes. La caché puede reducir la parte repetida de la entrada, pero no se presupone un porcentaje. Estas cifras son estimaciones, no consumo medido. El límite de entrada de 6.000 tokens está definido como responsabilidad del constructor de contexto/orquestador y todavía no está implementado ni medido. No se ha realizado una llamada de prueba a DeepSeek ni se ha desplegado el orquestador.
