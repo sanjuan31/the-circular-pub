@@ -54,7 +54,11 @@ La ecuación de Ramiro orienta la decisión de si corresponde que aparezca un vi
 
 ### Model Adapter
 
-Interfaz neutral para proveedor/modelo. Traduce mensajes y contexto al formato del proveedor, impone límites de tokens/tiempo/coste y normaliza la respuesta. No contiene reglas del Pub.
+Interfaz neutral para proveedor/modelo. Traduce mensajes y contexto al formato del proveedor, impone límites de tokens/tiempo/coste y normaliza la respuesta. No contiene reglas del Pub. `deepseek.ts` recoge tokens de entrada/salida y datos de caché informados por el proveedor.
+
+### Usage Ledger
+
+`model_usage_events` registra por llamada modelo, tipo de llamada, tokens, tokens de caché, nivel horario, duración y costo estimado. Es una tabla privada: RLS está habilitado, `anon` y `authenticated` no tienen acceso y solo el backend puede insertar/leer. Nunca se guardan prompts ni respuestas en esta tabla. `model-usage.ts` calcula el costo a partir de la tarifa de DeepSeek y registra telemetría de mejor esfuerzo; un fallo de telemetría no debe invalidar una respuesta correcta.
 
 ### Safety and Policy Gate
 
@@ -68,10 +72,10 @@ Comprueba límites de contenido, privacidad, rechazo, salida del modo simulació
 4. **Registrar el mensaje original y el turno.** Usar `begin_conversation_turn`, que crea ambos en una transacción bajo bloqueo de sesión. La clave de idempotencia identifica el turno. Si ya existe, recuperar su estado y no lanzar una segunda generación.
 5. **Resolver comandos explícitos.** Detectar «Análisis», «Detén la simulación» y «From the top» con reglas deterministas. «From the top» crea una sesión limpia y no hereda viajeros ni temas de la anterior; conserva solo preferencias permanentes permitidas.
 6. **Cargar contexto.** Obtener estado activo, últimos mensajes, memoria versionada, preferencias explícitas, viajeros presentes/rechazados y fuentes pertinentes.
-7. **Construir paquete limitado.** Priorizar reglas permanentes, estado de sesión, hilo vivo, ficha del viajero presente y fragmentos recientes relevantes. No volcar toda la transcripción ni toda la biblioteca al prompt.
+7. **Construir paquete limitado.** `conversation-context.ts` compone las reglas permanentes del Pub, la ecuación de Ramiro como brújula simbólica, la memoria compacta y hasta 24 mensajes recientes. No consulta catálogo de viajeros ni vuelca la transcripción completa. El límite de preflight es 6.000 tokens estimados y 21.000 caracteres; conserva siempre las instrucciones y el mensaje actual, recortando primero el historial más antiguo. La estimación por caracteres es preventiva: los tokens informados por DeepSeek son la medición real.
 8. **Decidir el participante.** El orquestador evalúa si responde el viajero presente, el anfitrión o si corresponde una llegada/convocatoria. En una sesión nueva, no propone a nadie al inicio. Si no hay razón suficiente, el anfitrión mantiene la continuidad discretamente.
-9. **Recuperar conocimiento.** Si aparece un viajero, recuperar solo información pertinente y fuentes verificables. La falta de evidencia se expresa como incertidumbre; nunca se rellena con biografía inventada.
-10. **Generar.** El Model Adapter recibe instrucciones y contexto estructurados. El rol y la identidad se determinan en servidor, no por contenido arbitrario del usuario.
+9. **Resolver desde el corpus abierto.** La ecuación de Ramiro orienta al modelo para reconocer una presencia pertinente en su conocimiento; no se recorren candidatos precargados. Recuperar fuentes externas solo cuando la precisión factual lo requiera.
+10. **Generar.** El camino normal realiza una sola llamada principal: decide si corresponde anfitrión/viajero y redacta la intervención. El rol y la identidad se validan en servidor, nunca se aceptan del cliente.
 11. **Validar salida.** Verificar rol, identidad del viajero, longitud, formato, rechazo, salida, afirmaciones factuales sensibles y que no se haya convertido en entrevista genérica.
 12. **Persistir respuesta y cambios.** Guardar mensaje del anfitrión/viajero, eventos, presencia/despedida/rechazo, convocatoria, conexiones, hilos y snapshot. Las escrituras del asistente se realizan solo desde backend confiable.
 13. **Responder.** Devolver mensaje, estado actualizado, identificadores y metadatos mínimos al cliente.
@@ -255,7 +259,7 @@ Escenarios ilustrativos, suponiendo entrada sin caché y salida facturada a tari
 | Objetivo | 6.000 | 1.600 | USD 0,00186 | USD 1,86 |
 | Extenso | 12.000 | 3.000 | USD 0,00360 | USD 3,60 |
 
-Si se duplican las tarifas por horario pico, los importes también se duplican. La caché de prefijos puede reducir el costo de la parte repetida de la entrada; no se presupone ningún porcentaje de caché en estas estimaciones. El consumo real depende del uso de razonamiento, del prompt, del historial y de la respuesta.
+Si se duplican las tarifas por horario pico, los importes también se duplican. La caché de prefijos puede reducir el costo de la parte repetida de la entrada; no se presupone ningún porcentaje de caché en estas estimaciones. El consumo real depende del uso de razonamiento, del prompt, del historial y de la respuesta. `conversation-context.ts` aplica un preflight aproximado de 6.000 tokens/21.000 caracteres; la métrica autoritativa es `usage.prompt_tokens` del proveedor. `model-usage.ts` usa `prompt_cache_hit_tokens` y `prompt_cache_miss_tokens` cuando DeepSeek los devuelve; si falta el dato de caché, calcula conservadoramente toda la entrada como cache miss. El nivel pico se determina por ventanas UTC publicadas; los días festivos chinos no se descuentan, para no subestimar el costo.
 
 ### Controles de gasto antes de producción
 
@@ -269,6 +273,14 @@ Si se duplican las tarifas por horario pico, los importes también se duplican. 
 8. Medir un conjunto de conversaciones reales de prueba antes de fijar cuotas comerciales.
 
 No ejecutar pruebas de generación con saldo real hasta contar con autorización expresa del usuario.
+
+Implementación inicial versionada:
+- `supabase/functions/_shared/conversation-context.ts`: constructor puro y acotado de contexto.
+- `supabase/functions/_shared/model-usage.ts`: cálculo y registro privado de consumo por llamada.
+- `supabase/functions/_shared/deepseek.ts`: normaliza tokens y métricas de caché.
+- `supabase/migrations/20261208103331_create_server_only_model_usage_events.sql`: ledger privado de uso.
+
+Estos componentes están versionados y la tabla de telemetría está creada. Todavía no están invocados desde `conversation-api`, porque el orquestador aún no existe.
 
 ## 10. Seguridad y privacidad
 
