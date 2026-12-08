@@ -1,0 +1,142 @@
+/**
+ * DeepSeek Chat Completions adapter.
+ *
+ * Server-only module. Never import this from browser or Android code.
+ * The API key is read at runtime from Supabase Edge Function secrets.
+ */
+
+export type DeepSeekRole = "system" | "user" | "assistant";
+
+export interface DeepSeekMessage {
+  role: DeepSeekRole;
+  content: string;
+}
+
+export interface DeepSeekResult {
+  content: string;
+  model: string;
+  finishReason: string | null;
+  usage: {
+    promptTokens: number | null;
+    completionTokens: number | null;
+    totalTokens: number | null;
+  };
+}
+
+export class DeepSeekError extends Error {
+  constructor(
+    public readonly code:
+      | "missing_api_key"
+      | "invalid_model"
+      | "timeout"
+      | "provider_error"
+      | "invalid_response",
+    message: string,
+  ) {
+    super(message);
+    this.name = "DeepSeekError";
+  }
+}
+
+const BASE_URL = "https://api.deepseek.com";
+const DEFAULT_MODEL = "deepseek-flash";
+const ALLOWED_MODELS = new Set(["deepseek-flash", "deepseek-v4-pro"]);
+const REQUEST_TIMEOUT_MS = 45_000;
+const MAX_OUTPUT_TOKENS = 4096;
+
+function nullableNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+export async function createDeepSeekCompletion(
+  messages: DeepSeekMessage[],
+  options: { signal?: AbortSignal; maxOutputTokens?: number } = {},
+): Promise<DeepSeekResult> {
+  const apiKey = Deno.env.get("DEEPSEEK_API_KEY");
+  if (!apiKey) {
+    throw new DeepSeekError(
+      "missing_api_key",
+      "The DeepSeek API key is not configured on the server.",
+    );
+  }
+
+  const model = Deno.env.get("DEEPSEEK_MODEL") || DEFAULT_MODEL;
+  if (!ALLOWED_MODELS.has(model)) {
+    throw new DeepSeekError("invalid_model", "The configured DeepSeek model is not supported.");
+  }
+
+  if (!Array.isArray(messages) || messages.length === 0) {
+    throw new DeepSeekError("invalid_response", "At least one message is required.");
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const abortFromCaller = () => controller.abort();
+  options.signal?.addEventListener("abort", abortFromCaller, { once: true });
+
+  try {
+    const response = await fetch(`${BASE_URL}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        stream: false,
+        thinking: { type: "enabled" },
+        max_tokens: Math.min(
+          MAX_OUTPUT_TOKENS,
+          Math.max(1, Math.floor(options.maxOutputTokens ?? MAX_OUTPUT_TOKENS)),
+        ),
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      // Do not return provider response bodies: they may contain sensitive diagnostics.
+      throw new DeepSeekError("provider_error", `DeepSeek returned HTTP ${response.status}.`);
+    }
+
+    let payload: Record<string, unknown>;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new DeepSeekError("invalid_response", "DeepSeek returned invalid JSON.");
+    }
+
+    const choices = payload.choices;
+    if (!Array.isArray(choices) || choices.length === 0) {
+      throw new DeepSeekError("invalid_response", "DeepSeek returned no completion choices.");
+    }
+
+    const choice = choices[0] as Record<string, unknown>;
+    const message = choice.message as Record<string, unknown> | undefined;
+    const content = message?.content;
+    if (typeof content !== "string" || content.trim().length === 0) {
+      throw new DeepSeekError("invalid_response", "DeepSeek returned an empty completion.");
+    }
+
+    const usage = (payload.usage ?? {}) as Record<string, unknown>;
+    return {
+      content: content.trim(),
+      model: typeof payload.model === "string" ? payload.model : model,
+      finishReason: typeof choice.finish_reason === "string" ? choice.finish_reason : null,
+      usage: {
+        promptTokens: nullableNumber(usage.prompt_tokens),
+        completionTokens: nullableNumber(usage.completion_tokens),
+        totalTokens: nullableNumber(usage.total_tokens),
+      },
+    };
+  } catch (error) {
+    if (error instanceof DeepSeekError) throw error;
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new DeepSeekError("timeout", "The DeepSeek request timed out.");
+    }
+    throw new DeepSeekError("provider_error", "The DeepSeek request could not be completed.");
+  } finally {
+    clearTimeout(timeout);
+    options.signal?.removeEventListener("abort", abortFromCaller);
+  }
+}
