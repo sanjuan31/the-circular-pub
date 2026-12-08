@@ -50,7 +50,7 @@ Seis migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 
 ## API desplegada
 
-Edge Function `session-api`, versión 2, estado `ACTIVE`.
+Edge Function `session-api`, versión 5, estado `ACTIVE` (verificado en Supabase el 2026-12-08).
 
 URL: `https://omeouaazswhsvdhaltqq.supabase.co/functions/v1/session-api`
 
@@ -87,16 +87,17 @@ No habilitar acceso anónimo ni publicar claves secretas en los clientes.
 - Proveedor: DeepSeek.
 - Integración prevista: API compatible con OpenAI desde una Edge Function.
 - Base URL: `https://api.deepseek.com`.
-- Modelos actuales a evaluar: `deepseek-flash` y `deepseek-v4-pro`.
-- Documentación oficial: [API](https://api-docs.deepseek.com/), [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/).
-- La clave API todavía no está configurada en Supabase.
-- No se desplegó aún el adaptador ni el orquestador y no se ha realizado una llamada de prueba a DeepSeek.
+- Modelo predeterminado del prototipo: `deepseek-flash`; `deepseek-v4-pro` queda disponible para futuras comparaciones.
+- Documentación oficial: [API](https://api-docs.deepseek.com/), [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/), [Modelos y precios](https://api-docs.deepseek.com/quick_start/pricing/).
+- El usuario informó que guardó el secreto `DEEPSEEK_API_KEY` en Supabase Edge Functions Secrets. La herramienta disponible no permite inspeccionar secretos, por lo que su presencia y validez todavía no se verificaron.
+- Adaptador inicial creado en `supabase/functions/_shared/deepseek.ts`: lee la clave en runtime, usa `https://api.deepseek.com`, predetermina `deepseek-flash`, aplica timeout y límite de salida y normaliza la respuesta.
+- El adaptador está versionado en GitHub, pero aún no está conectado a una Edge Function, desplegado ni probado contra DeepSeek.
 
 ## No implementado todavía
 
 - No hay frontend web ni aplicación Android conectados.
 - No se configuró el flujo de autenticación de usuarios (registro, login, confirmación o OAuth).
-- No hay orquestador de conversación ni integración con proveedor de modelos.
+- No hay orquestador de conversación desplegado ni integración activa con proveedor de modelos.
 - No hay respuestas de anfitrión/viajero generadas y persistidas por backend.
 - No hay extracción automática de memoria, selección de viajeros ni brújula implementadas.
 - No se cargó el catálogo de viajeros.
