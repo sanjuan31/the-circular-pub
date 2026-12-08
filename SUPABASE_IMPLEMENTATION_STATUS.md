@@ -14,7 +14,7 @@ Fecha: 2026-12-08
 
 ## Base de datos implementada
 
-Seis migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
+Ocho migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 
 1. `20261208094000_initial_circular_pub_schema.sql`
 2. `20261208094017_index_remaining_foreign_keys.sql`
@@ -22,6 +22,8 @@ Seis migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 4. `20261208094111_revoke_implicit_anon_and_public_access.sql`
 5. `20261208095056_add_atomic_user_message_rpc.sql`
 6. `20261208095200_require_active_session_for_new_messages.sql`
+7. `20261208101728_create_conversation_turns_and_secure_server_writes.sql`
+8. `20261208101803_reject_null_assistant_participant_role.sql`
 
 ### Tablas
 
@@ -39,14 +41,14 @@ Seis migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 
 ## Seguridad verificada
 
-- RLS habilitado en las 11 tablas.
-- Políticas RLS activas para sesiones y datos relacionados.
-- Catálogo de viajeros legible por usuarios autenticados; sin escritura directa desde clientes.
-- Mensajes, eventos y snapshots append-only para `authenticated`.
-- Privilegios heredados de `anon` y `public` revocados.
-- Se verificó que `anon` no puede leer sesiones y que `authenticated` no puede modificar mensajes.
-- Advisor de seguridad: sin hallazgos.
-- La función RPC de escritura es `SECURITY INVOKER`, exige usuario autenticado, bloquea la sesión para numerar mensajes de forma atómica y solo permite guardar mensajes de usuario en sesiones activas.
+- RLS habilitado en las 12 tablas, incluida `conversation_turns`.
+- `conversation_turns` no tiene políticas para clientes y no concede privilegios a `anon` ni `authenticated`; el ledger queda reservado al backend (`service_role`).
+- Los clientes autenticados conservan lectura RLS de mensajes, eventos, snapshots, viajeros presentes, hilos y conexiones, pero ya no pueden escribir directamente esos estados.
+- Se revocó el INSERT directo de `authenticated` sobre `messages`; no pueden suplantar al anfitrión ni a un viajero.
+- `append_session_user_message` y `begin_conversation_turn` son RPC `SECURITY DEFINER` deliberadamente acotadas: exigen `auth.uid()`, verifican propiedad y estado activo, usan `search_path` vacío y no ejecutan SQL dinámico. Solo están concedidas a `authenticated`/`service_role` según corresponda.
+- `complete_conversation_turn` es `SECURITY INVOKER` y solo puede ejecutarla `service_role`; inserta la respuesta y completa el turno en una sola transacción.
+- El advisor actual informa dos advertencias por las RPC `SECURITY DEFINER` accesibles a usuarios autenticados y una nota por la tabla privada sin políticas. Son decisiones intencionales y acotadas; no se ocultan como «sin hallazgos».
+- La metadata de funciones, RLS y privilegios fue consultada después de aplicar las migraciones. Todavía falta una prueba funcional con un usuario autenticado real.
 
 ## API desplegada
 
@@ -76,11 +78,14 @@ La exposición de `public` en Data API no se pudo confirmar desde la consulta SQ
 
 No habilitar acceso anónimo ni publicar claves secretas en los clientes.
 
-## Diseño del siguiente incremento
+## Persistencia de turnos implementada
 
-- `TURN_ORCHESTRATION.md`: ciclo de turno, límites de responsabilidades, contrato del endpoint, persistencia privilegiada, memoria, seguridad, pruebas y secuencia de implementación.
-- El esquema remoto fue inspeccionado para confirmar las columnas y restricciones de sesiones, mensajes, viajeros, eventos y snapshots. Todavía no se aplicaron cambios de esquema para los turnos.
-- Se confirmó que `session-api` es la única Edge Function activa; no existe aún `conversation-api`.
+- Se creó `conversation_turns`, con idempotencia por sesión, vínculo al mensaje de usuario y al mensaje de respuesta, estados de procesamiento, participante decidido por servidor e información de recuperación.
+- `begin_conversation_turn` registra mensaje de usuario y ledger en una transacción; las repeticiones con la misma clave recuperan el turno existente y el mismo contenido. Reutilizar la clave con contenido distinto se rechaza.
+- `complete_conversation_turn` inserta el mensaje del anfitrión/viajero y marca el turno como completado atómicamente. Solo `service_role` puede ejecutarla; un viajero debe constar como presente en esa sesión.
+- La numeración se asigna bajo bloqueo de la sesión.
+- Se verificaron RLS, grants, ACL de las funciones y las ocho migraciones remotas.
+- `session-api` sigue siendo la única Edge Function activa. `conversation-api` todavía no existe ni está desplegada.
 
 ## Proveedor de modelos elegido
 
@@ -103,4 +108,4 @@ No habilitar acceso anónimo ni publicar claves secretas en los clientes.
 - No se cargó el catálogo de viajeros.
 - No se probó todavía el flujo completo con un usuario real autenticado.
 
-La base de datos y la primera API están desplegadas. Todavía no equivalen a una aplicación funcional completa.
+La base de datos incluye ahora el ledger transaccional y la separación de escrituras cliente/backend. La primera API sigue desplegada, pero todavía no hay orquestador ni conversación generativa funcional.
