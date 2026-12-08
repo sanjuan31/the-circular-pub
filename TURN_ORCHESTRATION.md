@@ -135,7 +135,7 @@ La escritura privilegiada es mínima y explícita. La Edge Function se autentica
 
 El advisor señala intencionalmente las dos RPC `SECURITY DEFINER` expuestas a `authenticated`; deben permanecer estrechamente acotadas y cubiertas por pruebas de autorización. `conversation_turns` tiene RLS habilitado, sin políticas ni grants para clientes: el acceso es exclusivamente de backend.
 
-La clave única del turno y el bloqueo de sesión impiden crear dos turnos para la misma clave. La siguiente etapa debe implementar la reclamación atómica del turno (`received`/`failed_retryable` → `processing`) y la recuperación de turnos abandonados. Cualquier cambio adicional debe tener migración versionada y verificación de RLS/advisors.
+La clave única del turno y el bloqueo de sesión impiden crear dos turnos para la misma clave. Ya están implementadas `claim_conversation_turn` (reclamación exclusiva, contador de intentos y recuperación de un `processing` abandonado tras un umbral) y `fail_conversation_turn` (fallo reintentable o terminal). Cualquier cambio adicional debe tener migración versionada y verificación de RLS/advisors.
 
 ## 7. Estado narrativo y comandos
 
@@ -261,7 +261,7 @@ Pruebas mínimas:
 ## 12. Secuencia de implementación
 
 1. Confirmar la exposición Data API de `public` en el dashboard; no asumir que está habilitada.
-2. Implementar la reclamación idempotente de turnos, la recuperación de turnos abandonados y el repositorio de mensajes de backend.
+2. Implementar el repositorio de mensajes de backend y conectar las RPC existentes: `begin_conversation_turn`, `claim_conversation_turn`, `complete_conversation_turn` y `fail_conversation_turn`.
 3. Proveedor elegido: DeepSeek. Adaptador inicial creado en `supabase/functions/_shared/deepseek.ts`; `deepseek-flash` es el valor predeterminado.
 4. Implementar `conversation-api` autenticada con `ctx.supabase` y `ctx.supabaseAdmin`.
 5. Integrar contexto de sesión, protocolo, manifiesto, memoria y selección de viajeros.
