@@ -50,6 +50,18 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       return json({ session: data }, 201);
     }
 
+    if (action === "get_latest_active_session") {
+      const { data, error } = await supabase.from("sessions")
+        .select("id, title, status, mode, started_at, updated_at, ended_at, active_state, memory_version")
+        .eq("user_id", userId).eq("status", "active")
+        .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      if (error) {
+        console.error("get_latest_active_session failed", error.code);
+        return json({ error: "Could not retrieve active session" }, 500);
+      }
+      return json({ session: data });
+    }
+
     if (action === "get_session" || action === "pause_session" || action === "resume_session") {
       if (!isUuid(body.session_id)) return json({ error: "A valid session_id is required" }, 400);
 
