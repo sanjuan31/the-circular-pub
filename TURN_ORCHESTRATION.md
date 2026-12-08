@@ -2,7 +2,7 @@
 
 ## Estado
 
-Diseño técnico del siguiente incremento. **No es todavía una implementación desplegada.** Define el contrato del orquestador sin acoplarlo a un proveedor de modelos. La selección de proveedor, modelo y presupuesto queda como decisión explícita antes de habilitar generación real.
+Diseño técnico del siguiente incremento, con el primer componente de proveedor ya creado. **El adaptador DeepSeek existe en el repositorio, pero todavía no está integrado en un orquestador ni desplegado.** La generación conversacional real aún no está habilitada.
 
 ## 1. Objetivo y límites
 
@@ -181,7 +181,7 @@ Proveedor elegido: **DeepSeek**. La integración se realizará exclusivamente de
 - API base: `https://api.deepseek.com`
 - Interfaz inicial: Chat Completions, compatible con el formato OpenAI.
 - Endpoint: `POST /chat/completions`
-- Modelo configurable por secreto/variable de entorno del backend; no fijarlo en el código del cliente.
+- Modelo configurable por variable de entorno del backend, con valor predeterminado `deepseek-flash`; nunca fijarlo en el código del cliente.
 - Nombres de modelo publicados actualmente por DeepSeek: `deepseek-flash` y `deepseek-v4-pro`. Verificar disponibilidad, capacidades y precios antes de fijar el modelo de producción.
 - La API admite streaming y llamadas a herramientas; se habilitarán cuando el ciclo de turnos y la validación de herramientas estén implementados.
 
@@ -193,15 +193,23 @@ Documentación oficial:
 ### Variables y secretos
 
 - `DEEPSEEK_API_KEY`: secreto del proyecto Supabase, solo accesible desde Edge Functions.
-- `DEEPSEEK_BASE_URL`: `https://api.deepseek.com` (configuración no secreta del backend).
-- `DEEPSEEK_MODEL`: nombre de modelo elegido para el entorno.
+- `DEEPSEEK_BASE_URL`: la implementación inicial usa `https://api.deepseek.com` como constante del adaptador.
+- `DEEPSEEK_MODEL`: variable opcional del backend; si no existe, el adaptador usa `deepseek-flash`.
 - Límites de tokens, timeout, presupuesto y reintentos: configuración explícita del orquestador.
 
 La clave se crea en la plataforma oficial de DeepSeek y se guarda en Supabase Secrets. Nunca se incorpora a GitHub, a variables públicas del frontend ni a la aplicación Android. No pedir ni pegar la clave en el chat.
 
-### Decisión de modelo
+### Decisión inicial de modelo
 
-No se fija todavía un modelo de producción. Para el primer prototipo se evaluará `deepseek-flash` por latencia y costo; se comparará con `deepseek-v4-pro` en pruebas de calidad conversacional, rigor histórico, seguimiento del protocolo y costo. La elección final debe basarse en pruebas con conversaciones reales del Pub, no solo en benchmarks generales.
+El prototipo comienza con `deepseek-flash` como valor predeterminado. Se permite `deepseek-v4-pro` mediante `DEEPSEEK_MODEL` para futuras comparaciones, pero no se considera elegido para producción hasta medir calidad conversacional, rigor histórico, seguimiento del protocolo, latencia y costo.
+
+### Implementación inicial del adaptador
+
+Archivo: `supabase/functions/_shared/deepseek.ts`.
+
+El módulo ya está versionado en GitHub. Lee `DEEPSEEK_API_KEY` solo desde el entorno de Edge Functions, usa `https://api.deepseek.com` y `deepseek-flash` por defecto, limita la salida a 4.096 tokens, establece un timeout de 45 segundos y normaliza contenido, motivo de finalización y uso de tokens. No devuelve al cliente los cuerpos de error del proveedor.
+
+Este módulo todavía no es invocado por `session-api` ni por un `conversation-api`; tampoco se ha probado contra una clave real. No desplegarlo como endpoint público aislado.
 
 ### Responsabilidades del adaptador
 
@@ -256,10 +264,12 @@ Pruebas mínimas:
 2. Confirmar la exposición Data API de `public` en el dashboard; no asumir que está habilitada. El cambio de Supabase de 2026 desactiva la exposición automática de tablas nuevas.
 3. Añadir la tabla de turnos y las funciones transaccionales mínimas, con migración versionada.
 4. Implementar y probar el repositorio de mensajes de servidor sin proveedor LLM.
-5. Elegir proveedor/modelo y configurar secreto, presupuesto y límites.
-6. Implementar Model Adapter y Conversation Orchestrator.
-7. Ejecutar pruebas de seguridad, idempotencia, rechazo, comandos y continuidad.
-8. Conectar primero un cliente de prueba autenticado; después web y Android.
+5. Proveedor elegido: DeepSeek. Adaptador inicial creado en `supabase/functions/_shared/deepseek.ts`; `deepseek-flash` es el valor predeterminado.
+6. Confirmar la presencia del secreto `DEEPSEEK_API_KEY` en Supabase y probar el adaptador desde backend, sin revelar la credencial.
+7. Implementar la persistencia de turnos y el acceso seguro para mensajes generados por el servidor.
+8. Implementar Conversation Orchestrator y conectar el Model Adapter.
+9. Ejecutar pruebas de seguridad, idempotencia, rechazo, comandos y continuidad.
+10. Conectar primero un cliente de prueba autenticado; después web y Android.
 
 ## 13. Criterio de finalización
 
