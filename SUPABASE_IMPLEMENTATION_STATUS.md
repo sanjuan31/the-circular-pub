@@ -76,6 +76,12 @@ La exposición de `public` en Data API no se pudo confirmar desde la consulta SQ
 
 No habilitar acceso anónimo ni publicar claves secretas en los clientes.
 
+## Diseño del siguiente incremento
+
+- `TURN_ORCHESTRATION.md`: ciclo de turno, límites de responsabilidades, contrato del endpoint, persistencia privilegiada, memoria, seguridad, pruebas y secuencia de implementación.
+- El esquema remoto fue inspeccionado para confirmar las columnas y restricciones de sesiones, mensajes, viajeros, eventos y snapshots. Todavía no se aplicaron cambios de esquema para los turnos.
+- Se confirmó que `session-api` es la única Edge Function activa; no existe aún `conversation-api`.
+
 ## No implementado todavía
 
 - No hay frontend web ni aplicación Android conectados.
