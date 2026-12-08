@@ -32,6 +32,7 @@ Nueve migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 - `traveler_sources`: fuentes y referencias documentales.
 - `sessions`: sesiones propiedad de cada usuario.
 - `messages`: mensajes ordenados, con clave de idempotencia.
+- `conversation_turns`: ledger privado de procesamiento, reintentos e idempotencia por turno.
 - `session_travelers`: presencia, despedida o rechazo de viajeros.
 - `session_events`: sucesos de sesión.
 - `concept_threads`: hilos conceptuales.
