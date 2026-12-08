@@ -93,3 +93,21 @@ Se desplegó una consola temporal de navegador para validar Auth y la API sin in
 - Es una herramienta de prueba, no la interfaz final ni un reemplazo del cliente web/Android.
 
 No se crean cuentas ni se envían mensajes en nombre del usuario desde el backend administrativo. El usuario conserva control de sus credenciales y del momento en que autoriza una generación.
+
+
+## Consola web alojada fuera de Supabase (2026-12-08)
+
+La consola de prueba se trasladó a un servidor web Node independiente en Railway para evitar que el navegador reciba el HTML como texto desde la Edge Function.
+
+- URL: https://pub-test-console-production.up.railway.app/
+- Proyecto Railway: `The Circular Pub Web Test`
+- Servicio: `pub-test-console`
+- Repositorio/branch: `sanjuan31/the-circular-pub` / `main`
+- Código de página: `web-test/index.html`
+- Servidor HTTP: `server.js` (responde con `Content-Type: text/html; charset=utf-8`)
+- El servidor no guarda credenciales ni llama a DeepSeek. Auth y las funciones `session-api` / `conversation-api` se consumen desde el navegador con la publishable key.
+- La llamada generativa continúa protegida por una confirmación explícita del usuario.
+
+El despliegue Railway terminó en estado `SUCCESS`; el servicio figura `Online`, con una réplica activa y sin alertas. El dominio Railway quedó asignado al puerto 3000. La herramienta de verificación HTTP disponible desde este entorno no pudo resolver el dominio en ese momento, por lo que queda pendiente una apertura final desde el navegador del usuario.
+
+La antigua ruta `/functions/v1/test-console` queda obsoleta para uso humano; no usarla para el registro. No se eliminó todavía la Edge Function antigua.
