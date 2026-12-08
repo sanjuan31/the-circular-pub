@@ -43,6 +43,7 @@ const DEFAULT_MODEL = "deepseek-flash";
 const ALLOWED_MODELS = new Set(["deepseek-flash", "deepseek-v4-pro"]);
 const REQUEST_TIMEOUT_MS = 45_000;
 const MAX_OUTPUT_TOKENS = 4096;
+const DEFAULT_OUTPUT_TOKENS = 1600;
 
 function nullableNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -88,7 +89,7 @@ export async function createDeepSeekCompletion(
         thinking: { type: "enabled" },
         max_tokens: Math.min(
           MAX_OUTPUT_TOKENS,
-          Math.max(1, Math.floor(options.maxOutputTokens ?? MAX_OUTPUT_TOKENS)),
+          Math.max(1, Math.floor(options.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)),
         ),
       }),
       signal: controller.signal,
