@@ -78,3 +78,18 @@ Errores principales:
 3. Autorizar una primera llamada real a DeepSeek.
 4. Verificar respuesta, persistencia, idempotencia, presencia de viajero y registro de consumo.
 5. Implementar actualización de memoria/eventos y cuotas antes de abrir el servicio a usuarios.
+
+
+## Consola de prueba web
+
+Se desplegó una consola temporal de navegador para validar Auth y la API sin instalar herramientas:
+
+- URL: `https://omeouaazswhsvdhaltqq.supabase.co/functions/v1/test-console`
+- Código: `supabase/functions/test-console/index.ts`
+- Permite crear cuenta/iniciar sesión con Supabase Auth, crear una sesión y enviar mensajes.
+- Usa la publishable key del proyecto, diseñada para clientes; no contiene secretos de servidor.
+- La consola no llama a DeepSeek al iniciar sesión ni al crear sesión. Cada mensaje requiere pulsar «Enviar mensaje» y confirmar el aviso de consumo.
+- Si el proyecto exige confirmación de correo, completar ese paso antes de iniciar sesión.
+- Es una herramienta de prueba, no la interfaz final ni un reemplazo del cliente web/Android.
+
+No se crean cuentas ni se envían mensajes en nombre del usuario desde el backend administrativo. El usuario conserva control de sus credenciales y del momento en que autoriza una generación.
