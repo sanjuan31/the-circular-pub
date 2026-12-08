@@ -40,13 +40,17 @@ Usa la API y las tablas existentes para crear/recuperar sesiones y guardar mensa
 
 Produce una proyección estructurada de la conversación: viajeros y estados, aportes, hilos vivos, conexiones, correcciones y punto de continuidad. Cada elemento debe apuntar a mensajes fuente. Una extracción fallida no invalida el mensaje original.
 
-### Traveler Library
+### Open-Corpus Traveler Emergence
 
-Proporciona fichas documentadas, fuentes, desambiguación, límites temporales, obras, experiencias y contradicciones. La biblioteca es conocimiento de referencia, no memoria de sesión.
+Los viajeros **no se seleccionan de un catálogo precargado en Supabase**. El universo potencial procede del conocimiento del modelo y de las capacidades del corpus al que tiene acceso. La ecuación de Ramiro orienta la emergencia y selección según pertinencia conceptual, potencial, resonancia y momento.
 
-### Compass / Selection Engine
+El modelo no debe fingir que consulta un inventario exhaustivo de su entrenamiento. Si la identidad, la biografía o una afirmación requieren precisión, el orquestador puede solicitar fuentes externas o documentación pertinente; eso es verificación, no un catálogo de candidatos.
 
-Evalúa si corresponde que aparezca un viajero, si debe continuar uno presente o si procede una convocatoria. Recibe el estado y el hilo conceptual, no una lista de palabras clave aisladas. Debe poder abstenerse.
+La tabla `travelers` se interpreta como registro de identidades que **ya aparecieron efectivamente** en sesiones, necesario para referencias, relaciones y continuidad. `traveler_sources` conserva procedencia documental cuando exista. Ninguna de las dos tablas limita el universo ni alimenta una lista cerrada para la selección. Un viajero nuevo se registra al aparecer, no antes.
+
+### Ramiro Compass / Selection Engine
+
+La ecuación de Ramiro orienta la decisión de si corresponde que aparezca un viajero, si debe continuar uno presente o si procede una convocatoria. Recibe el estado y el hilo conceptual, no una lista de palabras clave ni un catálogo de candidatos. Debe poder abstenerse.
 
 ### Model Adapter
 
@@ -166,11 +170,11 @@ Orden de prioridad recomendado:
 2. Comando explícito y límites expresados en el turno actual.
 3. Estado actual de la sesión y viajeros rechazados.
 4. Memoria estructurada y último punto de continuidad.
-5. Ficha del viajero presente o candidato y sus fuentes.
-6. Conexiones/hilos conceptuales relevantes.
+5. Identidad y estado del viajero presente, si lo hay; no adjuntar un catálogo de candidatos.
+6. Conexiones/hilos conceptuales relevantes y fuentes verificables recuperadas solo cuando hagan falta.
 7. Últimos mensajes necesarios para mantener la voz y continuidad.
 
-Cada bloque debe tener un límite de tamaño. La transcripción es fuente primaria; el snapshot es una proyección compacta. Si discrepan, prevalecen los mensajes y eventos.
+Cada bloque debe tener un límite de tamaño. La transcripción es fuente primaria; el snapshot es una proyección compacta. Si discrepan, prevalecen los mensajes y eventos. El conocimiento general del modelo no se copia a Supabase ni se reindexa como catálogo de viajeros.
 
 ## 9. Proveedor de modelos: DeepSeek
 
@@ -222,6 +226,50 @@ El adaptador:
 
 La credencial se guarda como secreto del proyecto y solo se lee en backend. Nunca se guarda en GitHub, en variables públicas del frontend ni en la app Android.
 
+
+## 9A. Presupuesto inicial de tokens y costo
+
+El presupuesto se aplica por turno, no por viajero. La aparición o convocatoria de un viajero no debe multiplicar automáticamente las llamadas al modelo.
+
+### Objetivos del prototipo
+
+- Una llamada principal a DeepSeek por turno ordinario, que resuelve participante/selección y redacta la intervención.
+- Entrada objetivo: hasta 6.000 tokens por turno, incluyendo instrucciones, estado compacto, memoria y mensajes recientes.
+- Salida objetivo: hasta 1.600 tokens por turno. El orquestador debe pasar este límite explícitamente al adaptador.
+- Memoria: snapshot compacto e incremental; no reenviar la transcripción completa.
+- Extracción o reconstrucción de memoria: diferida y agrupada (por ejemplo, al cerrar una sesión o cada varios turnos), no una llamada extra obligatoria en cada mensaje.
+- Llamada adicional: solo para verificación factual, recuperación externa o una tarea que realmente no pueda resolverse en la llamada principal. Registrar motivo y consumo.
+- No recorrer ni puntuar una lista de viajeros. La ecuación de Ramiro opera sobre el contexto y el corpus abierto del modelo.
+
+Estos son límites iniciales de ingeniería, no una promesa de que todas las respuestas consumirán exactamente esa cantidad. Medir prompt_tokens, completion_tokens, total_tokens y, cuando esté disponible, tokens de caché en cada respuesta real.
+
+### Estimación con la tarifa oficial consultada el 8 de diciembre de 2026
+
+Para deepseek-flash, DeepSeek publica por millón de tokens: entrada cache miss USD 0,15 (fuera de pico), entrada cache hit USD 0,003 y salida USD 0,60. En horario pico las tres tarifas se duplican. Verificar la tarifa antes de producción: [Modelos y precios oficiales](https://api-docs.deepseek.com/quick_start/pricing/).
+
+Escenarios ilustrativos, suponiendo entrada sin caché y salida facturada a tarifa fuera de pico:
+
+| Escenario por turno | Entrada | Salida | Costo por turno | 1.000 turnos |
+|---|---:|---:|---:|---:|
+| Ligero | 3.000 | 600 | USD 0,00081 | USD 0,81 |
+| Objetivo | 6.000 | 1.600 | USD 0,00186 | USD 1,86 |
+| Extenso | 12.000 | 3.000 | USD 0,00360 | USD 3,60 |
+
+Si se duplican las tarifas por horario pico, los importes también se duplican. La caché de prefijos puede reducir el costo de la parte repetida de la entrada; no se presupone ningún porcentaje de caché en estas estimaciones. El consumo real depende del uso de razonamiento, del prompt, del historial y de la respuesta.
+
+### Controles de gasto antes de producción
+
+1. Límite duro de entrada construida por el orquestador y truncado por prioridad, nunca truncado arbitrario de reglas esenciales.
+2. maxOutputTokens por ruta, con 1.600 como objetivo inicial y límites mayores solo en tareas justificadas.
+3. Una sola generación principal por turno; no reintentar automáticamente errores no reintentables.
+4. Idempotencia y claim de turno para evitar llamadas duplicadas por doble envío.
+5. Cuotas por usuario/sesión y límite global diario configurable antes de abrir acceso público.
+6. Registrar modelo, tokens de entrada/salida, caché, duración, número de llamadas y costo estimado por turno; no guardar secretos ni volcar el contenido privado a logs.
+7. Alertas de presupuesto y posibilidad de pausar nuevas generaciones al alcanzar el límite.
+8. Medir un conjunto de conversaciones reales de prueba antes de fijar cuotas comerciales.
+
+No ejecutar pruebas de generación con saldo real hasta contar con autorización expresa del usuario.
+
 ## 10. Seguridad y privacidad
 
 - JWT de usuario validado en el servidor.
@@ -264,8 +312,8 @@ Pruebas mínimas:
 2. Implementar el repositorio de mensajes de backend y conectar las RPC existentes: `begin_conversation_turn`, `claim_conversation_turn`, `complete_conversation_turn` y `fail_conversation_turn`.
 3. Proveedor elegido: DeepSeek. Adaptador inicial creado en `supabase/functions/_shared/deepseek.ts`; `deepseek-flash` es el valor predeterminado.
 4. Implementar `conversation-api` autenticada con `ctx.supabase` y `ctx.supabaseAdmin`.
-5. Integrar contexto de sesión, protocolo, manifiesto, memoria y selección de viajeros.
-6. Conectar el Model Adapter, validar las respuestas y persistirlas con `complete_conversation_turn`.
+5. Integrar protocolo, manifiesto, memoria compacta y ecuación de Ramiro sobre el corpus abierto del modelo; no crear un catálogo de candidatos en Supabase.
+6. Conectar el Model Adapter con presupuesto de 6.000 tokens de entrada y objetivo de 1.600 de salida por turno, validar las respuestas y persistirlas con `complete_conversation_turn`.
 7. Confirmar la presencia del secreto `DEEPSEEK_API_KEY` y probar desde backend solo cuando se autorice una llamada que pueda consumir saldo.
 8. Ejecutar pruebas de seguridad, idempotencia, concurrencia, rechazo, comandos y continuidad.
 9. Conectar primero un cliente de prueba autenticado; después web y Android.
