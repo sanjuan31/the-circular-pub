@@ -92,6 +92,8 @@ export async function createDeepSeekCompletion(
         messages,
         stream: false,
         // Structured conversational output does not need chain-of-thought. Disabling\n        // thinking preserves the token budget for the JSON response itself.\n        thinking: { type: "disabled" },
+        // A low temperature improves consistency for the strict orchestration JSON contract.
+        temperature: 0.2,
         // The orchestration layer parses this response; require valid JSON at provider level.
         response_format: { type: "json_object" },
         max_tokens: Math.min(
@@ -122,11 +124,17 @@ export async function createDeepSeekCompletion(
     const choice = choices[0] as Record<string, unknown>;
     const message = choice.message as Record<string, unknown> | undefined;
     const content = message?.content;
+    const usage = (payload.usage ?? {}) as Record<string, unknown>;
     if (typeof content !== "string" || content.trim().length === 0) {
-      throw new DeepSeekError("empty_completion", "DeepSeek returned an empty completion.");
+      const finishReason = typeof choice.finish_reason === "string" ? choice.finish_reason : "unknown";
+      const completionTokens = nullableNumber(usage.completion_tokens) ?? 0;
+      const promptTokens = nullableNumber(usage.prompt_tokens) ?? 0;
+      throw new DeepSeekError(
+        "empty_completion",
+        `DeepSeek returned empty JSON output (finish_reason=${finishReason}, completion_tokens=${completionTokens}, prompt_tokens=${promptTokens}).`,
+      );
     }
 
-    const usage = (payload.usage ?? {}) as Record<string, unknown>;
     return {
       content: content.trim(),
       model: typeof payload.model === "string" ? payload.model : model,
