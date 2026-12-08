@@ -73,6 +73,24 @@ function parseDecision(raw: string): Decision {
   return { participant_role: "host", traveler: null, content: item.content.trim() };
 }
 
+function normalizeTravelerType(value: string): string {
+  const allowed = new Set([
+    "person", "fictional_character", "animal", "civilization",
+    "work", "idea", "object", "phenomenon", "other",
+  ]);
+  const raw = value.trim().toLowerCase();
+  if (allowed.has(raw)) return raw;
+  if (/fiction|character|personaje/.test(raw)) return "fictional_character";
+  if (/animal|creature|fauna|ser vivo/.test(raw)) return "animal";
+  if (/civilization|civilisation|civilización|culture|cultura|people|pueblo/.test(raw)) return "civilization";
+  if (/book|novel|song|film|movie|poem|obra|libro|pel[ií]cula|canci[oó]n/.test(raw)) return "work";
+  if (/idea|concept|philosoph|theory|concepto|idea/.test(raw)) return "idea";
+  if (/object|artifact|objeto|artefacto/.test(raw)) return "object";
+  if (/phenomenon|natural|weather|fen[oó]meno/.test(raw)) return "phenomenon";
+  if (/person|historical|writer|author|scientist|human|persona|hist[oó]ric|escritor/.test(raw)) return "person";
+  return "other";
+}
+
 function slugify(value: string): string {
   const slug = value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 100);
@@ -268,7 +286,7 @@ Use role "host" when no traveler should appear or when continuing as host. Use "
         const { data: inserted, error: insertError } = await admin.from("travelers").upsert({
           slug: normalizedSlug,
           canonical_name: decision.traveler.canonical_name,
-          traveler_type: decision.traveler.traveler_type,
+          traveler_type: normalizeTravelerType(decision.traveler.traveler_type),
           disambiguation: decision.traveler.disambiguation,
           time_context: decision.traveler.time_context,
           knowledge_profile: {},
