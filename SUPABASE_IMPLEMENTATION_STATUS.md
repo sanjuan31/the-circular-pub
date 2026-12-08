@@ -59,7 +59,7 @@ Once migraciones remotas aplicadas y versionadas en `supabase/migrations/`:
 
 ## API desplegada
 
-Edge Functions `session-api` versión 5 y `conversation-api` versión 1, ambas `ACTIVE` (verificado en Supabase el 2026-12-08).
+Edge Functions `session-api` versión 5, `conversation-api` versión 2 y `test-console` versión 1, todas `ACTIVE` (verificado en Supabase el 2026-12-08).
 
 URL: `https://omeouaazswhsvdhaltqq.supabase.co/functions/v1/session-api`
 
@@ -73,7 +73,7 @@ Acciones:
 - `append_user_message`
 - `list_messages`
 
-Contrato detallado: [SESSION_API.md](./SESSION_API.md).\n\n### Orquestación conversacional desplegada\n\n`conversation-api`, versión 1, está desplegada en `https://omeouaazswhsvdhaltqq.supabase.co/functions/v1/conversation-api`. Exige JWT validado por `withSupabase({ auth: "user" })`; gateway JWT verification permanece desactivada porque la función valida internamente la sesión.\n\nContrato: [CONVERSATION_API.md](./CONVERSATION_API.md).\n\nLa función integra `begin_conversation_turn`, `claim_conversation_turn`, `complete_conversation_turn` y `fail_conversation_turn`; lee historial/memoria/estado bajo RLS, construye contexto acotado, llama al adaptador DeepSeek, valida la salida JSON, registra identidades/presencia de viajeros cuando corresponde, persiste la respuesta y registra uso agregado. La recuperación de turnos abandonados y las repeticiones idempotentes están contempladas.
+Contrato detallado: [SESSION_API.md](./SESSION_API.md).\n\n### Orquestación conversacional desplegada\n\n`conversation-api`, versión 1, está desplegada en `https://omeouaazswhsvdhaltqq.supabase.co/functions/v1/conversation-api`. Exige JWT validado por `withSupabase({ auth: "user" })`; gateway JWT verification permanece desactivada porque la función valida internamente la sesión.\n\nContrato: [CONVERSATION_API.md](./CONVERSATION_API.md). Consola temporal de prueba: `https://omeouaazswhsvdhaltqq.supabase.co/functions/v1/test-console`.\n\nLa función integra `begin_conversation_turn`, `claim_conversation_turn`, `complete_conversation_turn` y `fail_conversation_turn`; lee historial/memoria/estado bajo RLS, construye contexto acotado, llama al adaptador DeepSeek, valida la salida JSON, registra identidades/presencia de viajeros cuando corresponde, persiste la respuesta y registra uso agregado. La recuperación de turnos abandonados y las repeticiones idempotentes están contempladas.
 
 ## Pendiente de configuración del proyecto
 
@@ -128,7 +128,7 @@ Límites: el cálculo previo de tokens es aproximado por caracteres; el dato aut
 - No se cargó ningún catálogo de candidatos. El universo de viajeros se mantiene abierto y la ecuación de Ramiro orientará su emergencia desde el conocimiento del modelo. Las tablas `travelers` y `traveler_sources` se reservan para registrar apariciones efectivas y procedencia, no para precargar el universo.
 - No se probó todavía el flujo completo con un usuario real autenticado.
 
-La base de datos incluye el ledger transaccional y la separación de escrituras cliente/backend. Las dos Edge Functions están desplegadas. La conversación generativa está implementada en código, pero su funcionamiento real queda pendiente de una prueba autenticada y una primera llamada autorizada al proveedor.
+La base de datos incluye el ledger transaccional y la separación de escrituras cliente/backend. Las dos Edge Functions están desplegadas. La conversación generativa está implementada en código y existe una consola web temporal para que el usuario autentique su propia cuenta, cree una sesión y decida cuándo autorizar una llamada pagada. El funcionamiento real queda pendiente de completar ese flujo.
 
 
 ## Presupuesto inicial de tokens y costos
