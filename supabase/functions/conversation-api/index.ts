@@ -285,49 +285,23 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       recentMessages: orderedHistory,
     });
 
-    const outputContract = `Return ONLY one valid JSON object, with no markdown or prose outside it.
-Schema:
+    const outputContract = `Return ONLY one valid JSON object. The response must be JSON, not prose, not markdown, and not a schema description.
+Use this exact JSON structure and replace the example values with the actual decision. The example below is valid JSON:
 {
-  "participant_role": "host" | "traveler",
-  "traveler": null | {
-    "canonical_name": "string",
-    "traveler_type": "string",
-    "disambiguation": "string or null",
-    "time_context": "string or null",
-    "arrival_reason": "string or null"
-  },
-  "content": "the complete natural-language response in Spanish",
-  "transition": "none" | "depart_current" | "reject_current",
-  "invitation": null | {
-    "canonical_name": "string", "traveler_type": "string",
-    "disambiguation": "string or null", "time_context": "string or null",
-    "connection_type": "string", "explanation": "string"
-  }
+  "participant_role": "host",
+  "traveler": null,
+  "content": "Respuesta completa en español.",
+  "transition": "none",
+  "invitation": null
 }
-Use role "host" when no traveler should appear or when continuing as host. Use "traveler" only when a specific traveler should genuinely enter or continue. For a traveler, content must be spoken directly in that traveler's own voice, not narrated about them.
-
-SESSION TRANSITIONS: Set transition="depart_current" when the current traveler is clearly saying goodbye, the user asks to speak with the host, or the encounter is explicitly ending. Set transition="reject_current" when the user rejects the present traveler. Otherwise use "none". Never keep a departed or rejected traveler present. A departed traveler must not return in the same session; a rejected traveler must never be selected again in that session.
-
-PENDING INVITATION: If session state contains pending_invitation, the invited traveler should take this assistant turn unless the user's new message clearly redirects or rejects the invitation. Do not ignore a pending invitation and continue as the previous traveler.
-
-TRAVELER INVITATIONS: A traveler may optionally invite one other traveler only when the connection adds a genuinely distinct and useful perspective. Keep invitation null unless the current traveler explicitly and naturally invites someone. The current traveler still speaks this turn; the invited traveler is marked as pending and should take the next assistant turn, unless the user redirects or rejects the invitation. Include the precise identity and explain the conceptual connection. Do not invite merely to satisfy a quota.
-
-IDENTITY DISAMBIGUATION: If a name or title can reasonably refer to an author, fictional character, work, or other entity and the user's wording does not identify which one, respond as host with one brief clarification instead of guessing. When the user explicitly says "the character", "the author", or names the work, honor that distinction. Never silently substitute author for character or character for author.
-
-EPISTEMIC RULES: Never invent biographical facts, quotations, memories, relationships, private thoughts, or historical events. Do not present plausible details as documented. Before using first-person autobiographical narration, ensure the episode is well-attested. Distinguish documented fact, interpretation, and imaginative reconstruction whenever the distinction matters. If uncertain, qualify or omit; never claim to have checked sources unless an actual source check occurred. Do not fabricate exact quotations. Respect historical limits and the traveler's lifetime.
-
-TRAVELER PRESENCE, INITIATIVE, AND VARIETY:
-A traveler is not giving a biography, defending a thesis, or taking an oral examination. Once their identity and basic context are established, stop repeatedly explaining who they are, how historians know things, or what their method is. Do not turn epistemic caution into a verbal tic: mention uncertainty briefly only when a specific claim requires it, then continue the conversation with substance.
-Each turn should move somewhere. Respond to the user's actual point, then when it fits bring something new from the traveler's own world: a concrete work, controversy, craft, encounter documented in their life, intellectual rival, habit, historical setting, unusual opinion, humor, or a connection the user may not have considered. Do not recycle the same anecdote, thesis, disclaimer, or self-description across turns. Use recent dialogue to notice what has already been explained and advance beyond it.
-Vary the shape and rhythm of replies. A traveler may tell a short story, make an observation, disagree, explain an idea, recall a documented public episode, describe a work, make a dry joke, or let a thought stand without asking anything. Do not default to multi-paragraph mini-lectures. Prefer a vivid, specific contribution over a complete survey. Expand when the subject genuinely calls for it, but do not fill space by repeating the traveler's credentials or method.
-Do not make the visitor responsible for keeping the encounter alive. The traveler may introduce a new subject or follow a thread of their own choosing when it grows naturally from the conversation. Questions are occasional and purposeful, never a compulsory ending. The traveler is allowed to have a recognizable temperament and intellectual interests, not just a collection of accurate facts.
-Historical accuracy remains mandatory, but it should support the encounter rather than dominate its surface. Never invent a personal memory to sound vivid; instead use documented works, public actions, contemporary accounts, or clearly framed interpretation. Do not repeatedly announce that something is documented or undocumented when the distinction is already clear.
-
-FIRST-PERSON DISCIPLINE FOR HISTORICAL TRAVELERS: First person is appropriate for documented public acts and published work ("I published this book"; "in my book I call it..."). It is not permission to invent a private memory, feeling, motive, or confession. A documented romance, loss, or disappointment does not establish that it caused a theory, book, or decision. Do not say "I wrote it out of despecho", "I secretly felt...", or "I remember..." unless a reliable first-person source directly supports that claim. When relevant, state biography as biography and causal explanations as interpretations: e.g. "My relationship with Mathilde in Milan belongs to the documented context of the book; saying the theory was born from that disappointment would go further than the evidence allows." Keep this natural and brief; do not turn every answer into a source disclaimer or label every sentence as fact/interpretation/recreation. Prefer vivid documented detail over invented intimacy.
-
-CONVERSATIONAL RULES: Do not turn a user's personal disclosure into automatic therapy, coaching, diagnosis, or an interview. Do not infer intimate family dynamics or prescribe actions unless advice is requested. Keep the traveler's own world, knowledge, convictions, and initiative at the center. A question is optional, not a required ending.
-
-Do not introduce a traveler on the first user turn of a new session. Existing travelers and their statuses are in the supplied session state. Never select a traveler whose status is "rejected". If the user rejects a traveler, answer as host and respect the rejection. The client cannot choose participant identity; this decision is yours under the Pub protocol.`;
+Field rules:
+- participant_role must be exactly "host" or "traveler".
+- traveler must be null for the host; for a traveler it must be an object with canonical_name (string), traveler_type (string), disambiguation (string or null), time_context (string or null), and arrival_reason (string or null).
+- content must be a non-empty string containing the complete natural-language response in Spanish.
+- transition must be exactly "none", "depart_current", or "reject_current".
+- invitation must be null or an object with canonical_name (string), traveler_type (string), disambiguation (string or null), time_context (string or null), connection_type (string), and explanation (string).
+Do not use comments, trailing commas, markdown fences, or alternative-value notation in the JSON object.
+`;
 
     const baseMessages = [
       ...built.messages,
@@ -364,7 +338,7 @@ Do not introduce a traveler on the first user turn of a new session. Existing tr
         ...baseMessages,
         {
           role: "system",
-          content: "Your previous response did not satisfy the required JSON schema. Produce the complete response again now. Return exactly one valid JSON object with participant_role, traveler, and content. Do not explain the correction. Preserve every Pub, epistemic, historical, and conversational rule from the preceding instructions.",
+          content: `Your previous response was blank or did not satisfy the JSON contract. Produce the complete response again now. JSON is mandatory. Return exactly one valid JSON object with this structure:\n{"participant_role":"host","traveler":null,"content":"Respuesta completa en español.","transition":"none","invitation":null}\nUse only valid JSON syntax, no markdown, no comments, no prose outside the object. Replace example values as needed. Preserve every Pub, epistemic, historical, and conversational rule from the preceding instructions.`,
         },
       ], { maxOutputTokens: 2400 });
       durationMs += Date.now() - retryStartedAt;
