@@ -91,21 +91,7 @@ export async function recordModelUsage(
 
   try {
     const { error } = await admin.from("model_usage_events").insert({
-    user_id: event.userId,
-    session_id: event.sessionId,
-    turn_id: event.turnId,
-    provider: "deepseek",
-    model: event.model,
-    call_kind: event.callKind,
-    prompt_tokens: promptTokens,
-    completion_tokens: completionTokens,
-    total_tokens: nonNegativeInteger(event.usage.totalTokens),
-    prompt_cache_hit_tokens: cacheHitTokens,
-    prompt_cache_miss_tokens: cacheMissTokens,
-    pricing_tier: tier,
-    estimated_cost_usd: estimatedCostUsd,
-    duration_ms: nonNegativeInteger(event.durationMs ?? null),
-    created_at: occurredAt.toISOString(),
+      user_id: event.userId,\n      session_id: event.sessionId,\n      turn_id: event.turnId,\n      provider: "deepseek",\n      model: event.model,\n      call_kind: event.callKind,\n      prompt_tokens: promptTokens,\n      completion_tokens: completionTokens,\n      total_tokens: nonNegativeInteger(event.usage.totalTokens),\n      prompt_cache_hit_tokens: cacheHitTokens,\n      prompt_cache_miss_tokens: cacheMissTokens,\n      pricing_tier: tier,\n      estimated_cost_usd: estimatedCostUsd,\n      duration_ms: nonNegativeInteger(event.durationMs ?? null),\n      created_at: occurredAt.toISOString(),
   });
 
     if (error) {
