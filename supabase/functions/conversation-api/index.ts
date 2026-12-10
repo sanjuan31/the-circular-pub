@@ -394,8 +394,50 @@ ${fallbackTraveler ? "When continuing the latest traveler who is still present, 
           usage: completion.usage,
           durationMs: Date.now() - retryStartedAt,
         });
-        await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "invalid_model_output", p_retryable: true });
-        return json({ error: "The model could not produce a valid response; the turn can be retried" }, 502);
+        // Last-resort recovery: if a traveler is already present, ask the model
+        // for plain Spanish prose instead of another strict JSON envelope. The
+        // speaker identity comes from persisted conversation state, not inference.
+        if (fallbackTraveler) {
+          try {
+            const fallbackStartedAt = Date.now();
+            const prose = await createDeepSeekCompletion([
+              ...built.messages,
+              {
+                role: "system",
+                content: "Responde directamente al último mensaje del usuario, en español natural y en primera persona como el viajero que ya está presente en esta conversación. No escribas JSON, etiquetas, encabezados técnicos ni explicaciones sobre tu rol. No inventes recuerdos, citas ni hechos biográficos. Si no sabes algo, dilo con honestidad. Ofrece una respuesta sustantiva, no una entrevista.",
+              },
+            ], { maxOutputTokens: 1800, responseFormat: "text" });
+            durationMs += Date.now() - fallbackStartedAt;
+            await recordModelUsage(admin, {
+              userId,
+              sessionId: body.session_id,
+              turnId: turn.id,
+              model: prose.model,
+              callKind: "other",
+              usage: prose.usage,
+              durationMs: Date.now() - fallbackStartedAt,
+            });
+            if (prose.content.trim().length > 0) {
+              decision = {
+                participant_role: "traveler",
+                traveler: fallbackTraveler,
+                content: prose.content.trim().slice(0, 20000),
+                transition: "none",
+              };
+            } else {
+              throw new Error("empty_plain_text_fallback");
+            }
+          } catch (fallbackError) {
+            console.error("plain-text traveler fallback failed", {
+              error: fallbackError instanceof Error ? fallbackError.message : "unknown",
+            });
+            await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "invalid_model_output", p_retryable: true });
+            return json({ error: "The model could not produce a valid response; the turn can be retried" }, 502);
+          }
+        } else {
+          await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "invalid_model_output", p_retryable: true });
+          return json({ error: "The model could not produce a valid response; the turn can be retried" }, 502);
+        }
       }
     }
 
