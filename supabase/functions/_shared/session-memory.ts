@@ -36,7 +36,7 @@ export async function maybeUpdateSessionMemory(
     if (previousError) return { updated: false, reason: "snapshot_read_failed" };
 
     const previous = previousRows?.[0] ?? null;
-    const previousRange = previous?.source_message_range && typeof previous.source_message_range === "object"
+    const previousRange: Record<string, any> = previous?.source_message_range && typeof previous.source_message_range === "object"
       ? previous.source_message_range
       : {};
     const afterSequence = Number.isInteger(previousRange.through_sequence)
@@ -168,7 +168,7 @@ Do not invent events, quotations, traveler relationships, or conclusions. Treat 
         .slice(0, 8)
       : [];
     const lastSequence = Number(delta[delta.length - 1]?.sequence_number ?? afterSequence);
-    const { error: saveError } = await admin.rpc("save_session_memory_snapshot", {
+    const { data: savedVersion, error: saveError } = await admin.rpc("save_session_memory_snapshot", {
       p_session_id: input.sessionId,
       p_expected_version: expectedVersion,
       p_summary: summary,
@@ -194,6 +194,9 @@ Do not invent events, quotations, traveler relationships, or conclusions. Treat 
     });
 
     if (saveError) return { updated: false, reason: "snapshot_save_failed" };
+    if (Number(savedVersion) !== expectedVersion + 1) {
+      return { updated: false, reason: "snapshot_version_changed" };
+    }
     return { updated: true, reason: "saved" };
   } catch {
     // Memory is auxiliary. Never turn a completed conversation into a failed turn.
