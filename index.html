@@ -41,6 +41,19 @@ const supabase=createClient("https://omeouaazswhsvdhaltqq.supabase.co","eyJhbGci
 const $=id=>document.getElementById(id);
 let sessionId=null;
 function status(s){$("status").textContent=s}
+async function describeFunctionError(error){
+  const context=error?.context;
+  if(context&&typeof context.status==="number"){
+    let detail="";
+    try{
+      const payload=await context.clone().json();
+      if(typeof payload?.error==="string")detail=payload.error;
+      else if(typeof payload?.message==="string")detail=payload.message;
+    }catch{}
+    return "HTTP "+context.status+(detail?" · "+detail:"")+" · "+(error.message||"Error de la función");
+  }
+  return error?.message||"Error desconocido";
+}
 function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("logout").classList.toggle("hidden",!user);$("signup").disabled=!!user;$("login").disabled=!!user;if(user)status("Sesión autenticada: "+user.email)}
 function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?"Vos":(speaker||"Anfitrión");el.textContent=label+"\n"+content;$("chat").append(el)}
 async function restoreLatestSession(user){
@@ -63,7 +76,7 @@ $("signup").onclick=async()=>{const email=$("email").value.trim(),password=$("pa
 $("login").onclick=async()=>{const {data,error}=await supabase.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){status("No se pudo iniciar sesión: "+error.message);return}showAuth(data.user);await restoreLatestSession(data.user)};
 $("logout").onclick=async()=>{await supabase.auth.signOut();sessionId=null;$("sessionid").textContent="Todavía no creada";$("chat").replaceChildren();await refresh();status("Sesión cerrada.")};
 $("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Prueba del Pub"}});if(error){status("No se pudo crear la sesión: "+error.message);return}sessionId=data.session.id;$("sessionid").textContent=sessionId;$("chat").replaceChildren();status("Sesión creada. Ya podés enviar un primer mensaje.")};
-$("send").onclick=async()=>{const content=$("message").value.trim();if(!sessionId){status("Primero creá una sesión.");return}if(!content){status("Escribí un mensaje.");return}if(!window.confirm("Esto enviará una solicitud a DeepSeek y puede consumir saldo de la API. ¿Autorizás esta llamada?"))return;const button=$("send");button.disabled=true;status("Procesando…");try{const {data,error}=await supabase.functions.invoke("conversation-api",{body:{session_id:sessionId,content,idempotency_key:crypto.randomUUID()}});if(error){status("La solicitud falló: "+error.message);return}if(data.user_message)addMessage("user",data.user_message.content);if(data.assistant_message)addMessage("assistant",data.assistant_message.content,data.assistant_message.traveler?.canonical_name??null);$("message").value="";status("Turno: "+data.turn?.status+" · Contexto estimado: "+(data.context?.estimated_input_tokens??"—")+" tokens. "+(data.turn?.replayed?"Respuesta recuperada sin generar otra vez.":"Respuesta guardada."));}catch(e){status("Error: "+e.message)}finally{button.disabled=false}};
+$("send").onclick=async()=>{const content=$("message").value.trim();if(!sessionId){status("Primero creá una sesión.");return}if(!content){status("Escribí un mensaje.");return}if(!window.confirm("Esto enviará una solicitud a DeepSeek y puede consumir saldo de la API. ¿Autorizás esta llamada?"))return;const button=$("send");button.disabled=true;status("Procesando…");try{const {data,error}=await supabase.functions.invoke("conversation-api",{body:{session_id:sessionId,content,idempotency_key:crypto.randomUUID()}});if(error){status("La solicitud falló: "+await describeFunctionError(error));return}if(data.user_message)addMessage("user",data.user_message.content);if(data.assistant_message)addMessage("assistant",data.assistant_message.content,data.assistant_message.traveler?.canonical_name??null);$("message").value="";status("Turno: "+data.turn?.status+" · Contexto estimado: "+(data.context?.estimated_input_tokens??"—")+" tokens. "+(data.turn?.replayed?"Respuesta recuperada sin generar otra vez.":"Respuesta guardada."));}catch(e){status("Error: "+e.message)}finally{button.disabled=false}};
 supabase.auth.onAuthStateChange((_event,session)=>showAuth(session?.user??null));
 await refresh();
 </script>
