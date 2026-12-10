@@ -2,6 +2,7 @@ import { withSupabase } from "npm:@supabase/server@^1";
 import { createDeepSeekCompletion, DeepSeekError } from "../_shared/deepseek.ts";
 import { buildConversationContext, type ContextMessage } from "../_shared/conversation-context.ts";
 import { recordModelUsage } from "../_shared/model-usage.ts";
+import { maybeUpdateSessionMemory } from "../_shared/session-memory.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -569,6 +570,18 @@ Do not use comments, trailing commas, markdown fences, or alternative-value nota
         .maybeSingle();
       if (travelerError) console.error("assistant traveler lookup failed", travelerError.code);
       assistantMessage = { ...assistantMessage, traveler: traveler ?? null };
+    }
+
+    // Compact the session into durable semantic memory periodically.
+    // This auxiliary task never changes the success/failure status of the turn.
+    const memoryResult = await maybeUpdateSessionMemory(admin, {
+      sessionId: body.session_id,
+      userId,
+      turnId: turn.id,
+    });
+    if (!memoryResult.updated && memoryResult.reason !== "below_threshold" &&
+        memoryResult.reason !== "snapshot_version_changed") {
+      console.error("session memory compaction skipped", memoryResult.reason);
     }
 
     return json({
