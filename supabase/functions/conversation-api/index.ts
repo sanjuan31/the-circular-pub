@@ -281,7 +281,13 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       userMessage: body.content,
       sessionId: body.session_id,
       sessionMode: session.mode,
-      memory: snapshots?.[0] ?? null,
+      memory: snapshots?.[0] ? {
+        summary: snapshots[0].summary,
+        currentThread: snapshots[0].current_thread,
+        openQuestions: snapshots[0].open_questions,
+        activeTravelers: snapshots[0].active_travelers,
+        recentEvents: snapshots[0].recent_events,
+      } : null,
       activeState: { ...(session.active_state ?? {}), travelers: travelerState },
       recentMessages: orderedHistory,
     });
