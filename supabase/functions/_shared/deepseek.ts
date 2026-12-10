@@ -56,7 +56,7 @@ function nullableNumber(value: unknown): number | null {
 
 export async function createDeepSeekCompletion(
   messages: DeepSeekMessage[],
-  options: { signal?: AbortSignal; maxOutputTokens?: number } = {},
+  options: { signal?: AbortSignal; maxOutputTokens?: number; responseFormat?: "json_object" | "text" } = {},
 ): Promise<DeepSeekResult> {
   const apiKey = Deno.env.get("DEEPSEEK_API_KEY");
   if (!apiKey) {
@@ -95,7 +95,7 @@ export async function createDeepSeekCompletion(
         // A low temperature improves consistency for the strict orchestration JSON contract.
         temperature: 0.2,
         // The orchestration layer parses this response; require valid JSON at provider level.
-        response_format: { type: "json_object" },
+        ...(options.responseFormat === "text" ? {} : { response_format: { type: "json_object" } }),
         max_tokens: Math.min(
           MAX_OUTPUT_TOKENS,
           Math.max(1, Math.floor(options.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)),
