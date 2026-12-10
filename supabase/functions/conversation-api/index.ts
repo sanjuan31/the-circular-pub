@@ -287,12 +287,13 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     // Resolve the current speaker from persisted conversation provenance, not
     // from model-generated text. This repairs a schema slip where the model
     // says participant_role="traveler" but leaves traveler=null.
-    const latestTravelerMessage = (history ?? []).find((item: any) =>
-      item.role === "traveler" && isUuid(item.traveler_id)
+    const latestAssistantMessage = (history ?? []).find((item: any) =>
+      item.role === "traveler" || item.role === "host"
     );
-    const currentTravelerState = latestTravelerMessage
+    const currentTravelerState = latestAssistantMessage?.role === "traveler" &&
+        isUuid(latestAssistantMessage.traveler_id)
       ? travelerState.find((item: any) =>
-          item.traveler_id === latestTravelerMessage.traveler_id &&
+          item.traveler_id === latestAssistantMessage.traveler_id &&
           item.status === "present" &&
           item.traveler
         )
@@ -322,14 +323,11 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     });
 
     const outputContract = `Return ONLY one valid JSON object. The response must be JSON, not prose, not markdown, and not a schema description.
-Use this exact JSON structure and replace the example values with the actual decision. The example below is valid JSON:
-{
-  "participant_role": "host",
-  "traveler": null,
-  "content": "Respuesta completa en español.",
-  "transition": "none",
-  "invitation": null
-}
+Use one of these two valid JSON structures, according to the actual speaker:
+Host:
+{"participant_role":"host","traveler":null,"content":"Respuesta completa en español.","transition":"none","invitation":null}
+Traveler:
+{"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto del viajero","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","transition":"none","invitation":null}
 Field rules:
 - participant_role must be exactly "host" or "traveler".
 - traveler must be null for the host; for a traveler it must be an object with canonical_name (string), traveler_type (string), disambiguation (string or null), time_context (string or null), and arrival_reason (string or null).
