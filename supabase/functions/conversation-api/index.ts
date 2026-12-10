@@ -70,7 +70,7 @@ function summarizeModelOutput(raw: string): Record<string, unknown> {
   };
 }
 
-function parseDecision(raw: string): Decision {
+function parseDecision(raw: string, fallbackTraveler?: Decision["traveler"]): Decision {
   const trimmed = raw.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "");
   let value: unknown;
   try {
@@ -89,7 +89,14 @@ function parseDecision(raw: string): Decision {
     throw new Error("invalid_model_output");
   }
   if (item.participant_role === "traveler") {
-    const traveler = item.traveler as Record<string, unknown> | null;
+    const rawTraveler = item.traveler && typeof item.traveler === "object" && !Array.isArray(item.traveler)
+      ? item.traveler as Record<string, unknown>
+      : null;
+    const traveler = rawTraveler &&
+      typeof rawTraveler.canonical_name === "string" && rawTraveler.canonical_name.trim() &&
+      typeof rawTraveler.traveler_type === "string" && rawTraveler.traveler_type.trim()
+      ? rawTraveler
+      : fallbackTraveler ?? null;
     if (!traveler || typeof traveler.canonical_name !== "string" ||
         traveler.canonical_name.trim().length === 0 ||
         typeof traveler.traveler_type !== "string" || traveler.traveler_type.trim().length === 0) {
@@ -249,7 +256,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
 
     const [{ data: history, error: historyError }, { data: snapshots, error: memoryError }, { data: sessionTravelers, error: travelersError }] =
       await Promise.all([
-        userDb.from("messages").select("role, content, sequence_number")
+        userDb.from("messages").select("role, content, sequence_number, traveler_id")
           .eq("session_id", body.session_id).order("sequence_number", { ascending: false }).limit(24),
         userDb.from("session_memory_snapshots")
           .select("summary, current_thread, open_questions, active_travelers, recent_events, version")
@@ -276,7 +283,29 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       traveler: travelerById.get(st.traveler_id) ?? null,
     }));
 
-    const orderedHistory = (history ?? []).slice().reverse() as ContextMessage[];
+    const orderedHistory = (history ?? []).slice().reverse() as (ContextMessage & { traveler_id?: string | null })[];
+    // Resolve the current speaker from persisted conversation provenance, not
+    // from model-generated text. This repairs a schema slip where the model
+    // says participant_role="traveler" but leaves traveler=null.
+    const latestTravelerMessage = (history ?? []).find((item: any) =>
+      item.role === "traveler" && isUuid(item.traveler_id)
+    );
+    const currentTravelerState = latestTravelerMessage
+      ? travelerState.find((item: any) =>
+          item.traveler_id === latestTravelerMessage.traveler_id &&
+          item.status === "present" &&
+          item.traveler
+        )
+      : null;
+    const fallbackTraveler: Decision["traveler"] = currentTravelerState?.traveler
+      ? {
+          canonical_name: currentTravelerState.traveler.canonical_name,
+          traveler_type: currentTravelerState.traveler.traveler_type,
+          disambiguation: currentTravelerState.traveler.disambiguation ?? null,
+          time_context: currentTravelerState.traveler.time_context ?? null,
+          arrival_reason: currentTravelerState.arrival_reason ?? null,
+        }
+      : null;
     const built = buildConversationContext({
       userMessage: body.content,
       sessionId: body.session_id,
@@ -308,6 +337,7 @@ Field rules:
 - transition must be exactly "none", "depart_current", or "reject_current".
 - invitation must be null or an object with canonical_name (string), traveler_type (string), disambiguation (string or null), time_context (string or null), connection_type (string), and explanation (string).
 Do not use comments, trailing commas, markdown fences, or alternative-value notation in the JSON object.
+${fallbackTraveler ? "When continuing the latest traveler who is still present, use that exact identity in the traveler object: " + JSON.stringify(fallbackTraveler) + ". Never return traveler:null for participant_role=traveler." : "If participant_role is traveler, traveler must be a complete object and must never be null."}
 `;
 
     const baseMessages = [
@@ -323,7 +353,7 @@ Do not use comments, trailing commas, markdown fences, or alternative-value nota
     let decision: Decision;
     let retriedInvalidOutput = false;
     try {
-      decision = parseDecision(completion.content);
+      decision = parseDecision(completion.content, fallbackTraveler);
     } catch {
       retriedInvalidOutput = true;
       console.error("invalid model output; attempting one structured retry", {
@@ -345,13 +375,13 @@ Do not use comments, trailing commas, markdown fences, or alternative-value nota
         ...baseMessages,
         {
           role: "system",
-          content: `Your previous response was blank or did not satisfy the JSON contract. Produce the complete response again now. JSON is mandatory. Return exactly one valid JSON object with this structure:\n{"participant_role":"host","traveler":null,"content":"Respuesta completa en español.","transition":"none","invitation":null}\nUse only valid JSON syntax, no markdown, no comments, no prose outside the object. Replace example values as needed. Preserve every Pub, epistemic, historical, and conversational rule from the preceding instructions.`,
+          content: `Your previous response did not satisfy the JSON contract. Produce the complete response again now. JSON is mandatory. Return exactly one valid JSON object. For a host response use {"participant_role":"host","traveler":null,"content":"Respuesta completa en español.","transition":"none","invitation":null}. For a traveler response use {"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto del viajero","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","transition":"none","invitation":null}. A traveler response MUST include the complete traveler object and must never set traveler to null. ${fallbackTraveler ? "The latest traveler still present is " + JSON.stringify(fallbackTraveler) + "; use this exact identity if continuing that traveler." : "Use the actual selected traveler's identity."} Use only valid JSON syntax, no markdown, no comments, no prose outside the object. Preserve every Pub, epistemic, historical, and conversational rule from the preceding instructions.`,
         },
       ], { maxOutputTokens: 2400 });
       durationMs += Date.now() - retryStartedAt;
 
       try {
-        decision = parseDecision(completion.content);
+        decision = parseDecision(completion.content, fallbackTraveler);
       } catch {
         console.error("structured retry also returned invalid output", {
           ...summarizeModelOutput(completion.content),
