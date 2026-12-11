@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>The Circular Pub · Prueba privada</title>
+<title>The Circular Pub</title>
 <style>
 :root{color-scheme:dark;font:16px system-ui;background:#111315;color:#e9e6df}
 body{max-width:760px;margin:0 auto;padding:24px 16px 60px}
@@ -29,25 +29,43 @@ button.secondary{background:#2d3338;color:#eee;border:1px solid #555}button:disa
 .library-transcript{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .library-transcript .msg{font-size:14px}
 
+
+.welcome{padding:28px 4px 18px}
+.eyebrow{font-size:11px;letter-spacing:.18em;color:#b8a98e;font-weight:650}
+h1{font-size:clamp(30px,7vw,44px);margin:10px 0 14px;letter-spacing:.015em}
+.welcome .intro{font-size:18px;line-height:1.55;color:#e1ddd4;max-width:650px}
+.welcome-note{font-size:14px;color:#aaa69e;max-width:620px}
+h2{font-size:20px;font-weight:550;margin:0 0 8px}
+.section-intro{font-size:14px;margin:4px 0 14px}
+.session-top{align-items:center}
+#send{margin-top:10px}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #c7b895;outline-offset:2px}
+@media(max-width:520px){body{padding:14px 14px 42px}.welcome{padding-top:18px}.welcome .intro{font-size:16px}.panel{padding:15px}.session-top{align-items:stretch;flex-direction:column}.session-top button{width:100%}}
+
 </style>
 </head>
 <body>
-<h1>The Circular Pub</h1>
-<p>Consola privada de prueba. Primero iniciás sesión y abrís una sesión. La generación con DeepSeek solo ocurre cuando pulsás «Enviar mensaje» y confirmás el aviso de consumo.</p>
+<header class="welcome">
+  <p class="eyebrow">UN ESPACIO PARA EL ENCUENTRO</p>
+  <h1>The Circular Pub</h1>
+  <p class="intro">Hay ideas, obras y presencias que siguen hablando mucho después de su tiempo. El Pub es un lugar para encontrarse con ellas, conversar y dejar que una conversación abra caminos inesperados.</p>
+  <p class="welcome-note">No hay un catálogo cerrado de viajeros ni un recorrido predeterminado. Cada encuentro encuentra su propio rumbo.</p>
+</header>
 <section class="panel" id="auth">
-<h2>Acceso</h2>
+<h2>Entrar al Pub</h2>
+<p class="section-intro">Tu cuenta conserva tus encuentros y la memoria de tus conversaciones.</p>
 <input id="email" type="email" autocomplete="email" placeholder="Tu correo electrónico">
 <input id="password" type="password" autocomplete="current-password" placeholder="Contraseña">
 <div class="row"><button id="signup">Crear cuenta</button><button id="login" class="secondary">Iniciar sesión</button></div>
 <button id="logout" class="secondary hidden">Cerrar sesión</button>
-<p class="small">Usá una dirección tuya. No compartas la contraseña con nadie; se envía directamente a Supabase Auth por HTTPS.</p>
+<p class="small">Tu correo y contraseña se utilizan únicamente para acceder a tu cuenta.</p>
 </section>
 <section class="panel hidden" id="workspace">
-<div class="row"><div><strong>Sesión</strong><div class="small" id="sessionid">Todavía no creada</div></div><button id="newsession" class="secondary">Nuevo encuentro</button></div>
+<div class="row session-top"><div><strong>Tu encuentro</strong><div class="small" id="sessionid">Todavía no iniciado</div></div><button id="newsession" class="secondary">Comenzar un encuentro</button></div>
 <div class="row nav"><button id="showChat">Conversación</button><button id="showLibrary" class="secondary">Biblioteca</button></div>
 <div id="conversationView">
   <div id="chat"></div>
-  <textarea id="message" placeholder="Escribí para el Pub…" maxlength="20000"></textarea>
+  <textarea id="message" aria-label="Tu mensaje" placeholder="¿Qué te gustaría poner en conversación?" maxlength="20000"></textarea>
   <button id="send">Enviar mensaje</button>
   <p class="small">Cada envío puede generar una llamada a DeepSeek y consumir saldo. El costo real depende del uso medido.</p>
 </div>
@@ -77,7 +95,7 @@ async function describeFunctionError(error){
   }
   return error?.message||"Error desconocido";
 }
-function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("logout").classList.toggle("hidden",!user);$("signup").disabled=!!user;$("login").disabled=!!user;if(user)status("Sesión autenticada: "+user.email)}
+function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("logout").classList.toggle("hidden",!user);$("signup").disabled=!!user;$("login").disabled=!!user;if(user)status("Ya estás dentro. Tu espacio está listo.")}
 function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?"Vos":(speaker||"Anfitrión");el.textContent=label+"\n"+content;$("chat").append(el)}
 
 function addAssistantMessage(message){
@@ -277,7 +295,7 @@ async function restoreLatestSession(user){
   sessionId=null; $("chat").replaceChildren(); $("sessionid").textContent="Buscando tu sesión activa…";
   const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"get_latest_active_session"}});
   if(error){$("sessionid").textContent="No se pudo recuperar la sesión";status("Sesión autenticada, pero no se pudo recuperar la conversación.");return}
-  if(!data?.session){$("sessionid").textContent="Todavía no creada";status("No hay una sesión activa. Podés crear una nueva.");return}
+  if(!data?.session){$("sessionid").textContent="Todavía no iniciado";$("newsession").textContent="Comenzar un encuentro";status("Bienvenido. Cuando quieras, comenzá un encuentro.");return}
   sessionId=data.session.id; $("sessionid").textContent=sessionId;
   const {data:history,error:historyError}=await supabase.functions.invoke("session-api",{body:{action:"list_messages",session_id:sessionId,limit:100}});
   if(historyError){status("Sesión recuperada, pero no se pudo cargar el historial.");return}
@@ -285,7 +303,7 @@ async function restoreLatestSession(user){
     if(message.role==="user") addMessage("user",message.content);
     else addAssistantMessage(message);
   }
-  status("Sesión anterior recuperada. Podés continuar donde quedaste.");
+  $("newsession").textContent="Nuevo encuentro";status("Tu encuentro anterior está listo para continuar.");
 }
 async function refresh(){
   const {data:{session}}=await supabase.auth.getSession();
@@ -295,12 +313,12 @@ async function refresh(){
 $("signup").onclick=async()=>{const email=$("email").value.trim(),password=$("password").value;if(!email||password.length<8){status("Ingresá un correo y una contraseña de al menos 8 caracteres.");return}const {data,error}=await supabase.auth.signUp({email,password});if(error){status("No se pudo crear la cuenta: "+error.message);return}status(data.session?"Cuenta creada e iniciada.":"Cuenta creada. Revisá tu correo para confirmar la dirección y luego iniciá sesión.");await refresh()};
 $("login").onclick=async()=>{const {data,error}=await supabase.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){status("No se pudo iniciar sesión: "+error.message);return}showAuth(data.user);await restoreLatestSession(data.user)};
 $("logout").onclick=async()=>{await supabase.auth.signOut();sessionId=null;$("sessionid").textContent="Todavía no creada";$("chat").replaceChildren();await refresh();status("Sesión cerrada.")};
-$("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Prueba del Pub"}});if(error){status("No se pudo crear la sesión: "+error.message);return}sessionId=data.session.id;$("sessionid").textContent=sessionId;$("chat").replaceChildren();status("Sesión creada. Ya podés enviar un primer mensaje.")};
+$("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Prueba del Pub"}});if(error){status("No se pudo crear la sesión: "+error.message);return}sessionId=data.session.id;$("sessionid").textContent="Encuentro en curso";$("newsession").textContent="Nuevo encuentro";$("chat").replaceChildren();status("El encuentro comenzó. La conversación está abierta.")};
 $("showChat").onclick=()=>showWorkspaceView("conversation");
 $("showLibrary").onclick=()=>{showWorkspaceView("library");loadLibrarySessions()};
 $("librarySessions").onclick=loadLibrarySessions;
 $("libraryTravelers").onclick=loadLibraryTravelers;
-$("send").onclick=async()=>{const content=$("message").value.trim();if(!sessionId){status("Primero creá una sesión.");return}if(!content){status("Escribí un mensaje.");return}if(!window.confirm("Esto enviará una solicitud a DeepSeek y puede consumir saldo de la API. ¿Autorizás esta llamada?"))return;const button=$("send");button.disabled=true;status("Procesando…");try{const {data,error}=await supabase.functions.invoke("conversation-api",{body:{session_id:sessionId,content,idempotency_key:crypto.randomUUID()}});if(error){status("La solicitud falló: "+await describeFunctionError(error));return}if(data.user_message)addMessage("user",data.user_message.content);if(data.assistant_message)addAssistantMessage(data.assistant_message);$("message").value="";status("Turno: "+data.turn?.status+" · Contexto estimado: "+(data.context?.estimated_input_tokens??"—")+" tokens. "+(data.turn?.replayed?"Respuesta recuperada sin generar otra vez.":"Respuesta guardada."));}catch(e){status("Error: "+e.message)}finally{button.disabled=false}};
+$("send").onclick=async()=>{const content=$("message").value.trim();if(!sessionId){status("Primero comenzá un encuentro.");return}if(!content){status("Escribí un mensaje.");return}const button=$("send");button.disabled=true;status("Procesando…");try{const {data,error}=await supabase.functions.invoke("conversation-api",{body:{session_id:sessionId,content,idempotency_key:crypto.randomUUID()}});if(error){status("La solicitud falló: "+await describeFunctionError(error));return}if(data.user_message)addMessage("user",data.user_message.content);if(data.assistant_message)addAssistantMessage(data.assistant_message);$("message").value="";status("La conversación continúa.");}catch(e){status("Error: "+e.message)}finally{button.disabled=false}};
 supabase.auth.onAuthStateChange((_event,session)=>showAuth(session?.user??null));
 await refresh();
 </script>
