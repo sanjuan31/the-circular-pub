@@ -606,6 +606,38 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
             source_message_id: userMessage.id,
           });
         }
+        // Materialize the pending invitation only now that the invited traveler
+        // has actually appeared in the conversation.
+        const pending = (session.active_state ?? {}).pending_invitation;
+        if (pending && slugify(String(pending.canonical_name ?? "")) === normalizedSlug &&
+            pending.invited_by_traveler_id && pending.invited_by_traveler_id !== resolvedId) {
+          const { data: existingConnection } = await userDb.from("traveler_connections")
+            .select("id").eq("session_id", body.session_id)
+            .eq("from_traveler_id", pending.invited_by_traveler_id)
+            .eq("to_traveler_id", resolvedId).limit(1).maybeSingle();
+          if (!existingConnection) {
+            await admin.from("traveler_connections").insert({
+              session_id: body.session_id,
+              from_traveler_id: pending.invited_by_traveler_id,
+              to_traveler_id: resolvedId,
+              connection_type: pending.connection_type ?? "invitation",
+              explanation: pending.explanation ?? "Invitación de otro viajero.",
+              initiated_by: "traveler",
+              source_message_ids: [userMessage.id],
+            });
+            await admin.from("session_events").insert({
+              session_id: body.session_id,
+              event_type: "traveler_invoked_traveler",
+              payload: {
+                from_traveler_id: pending.invited_by_traveler_id,
+                to_traveler_id: resolvedId,
+                canonical_name: identity.canonical_name,
+                explanation: pending.explanation,
+              },
+              source_message_id: userMessage.id,
+            });
+          }
+        }
         segment.traveler_id = resolvedId;
         persistedDialogue.push({
           traveler_id: resolvedId,
@@ -682,47 +714,32 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
       }
     }
 
-    // A natural invitation creates a durable connection and a pending next speaker.
+    // Keep an invitation as lightweight session state only. The invitee is not
+    // a Library traveler and is not present until they actually speak.
     if (decision.participant_role === "traveler" && travelerId && decision.invitation) {
       const invitedSlug = slugify(decision.invitation.canonical_name);
-      const { data: invitedExisting } = await userDb.from("travelers").select("id, canonical_name")
-        .ilike("canonical_name", decision.invitation.canonical_name).limit(1).maybeSingle();
-      let invitedId: string | null = invitedExisting?.id ?? null;
-      if (!invitedId) {
-        const { data: createdInvitee } = await admin.from("travelers").upsert({
-          slug: invitedSlug, canonical_name: decision.invitation.canonical_name,
-          traveler_type: normalizeTravelerType(decision.invitation.traveler_type),
-          disambiguation: decision.invitation.disambiguation, time_context: decision.invitation.time_context,
-          knowledge_profile: {}, source_status: "unverified", is_active: true,
-        }, { onConflict: "slug", ignoreDuplicates: true }).select("id").maybeSingle();
-        invitedId = createdInvitee?.id ?? null;
-        if (!invitedId) {
-          const { data: bySlug } = await userDb.from("travelers").select("id").eq("slug", invitedSlug).maybeSingle();
-          invitedId = bySlug?.id ?? null;
-        }
-      }
-      const invitedState = travelerState.find((item: any) => item.traveler_id === invitedId);
-      if (invitedId && invitedId !== travelerId &&
-          !persistedDialogue.some((speaker) => speaker.traveler_id === invitedId) &&
-          invitedState?.status !== "rejected" && invitedState?.status !== "departed") {
-        await admin.from("session_travelers").upsert({
-          session_id: body.session_id, traveler_id: invitedId, status: "present",
-          arrival_reason: decision.invitation.explanation, source_message_ids: [completed?.assistant_message?.id].filter(Boolean),
-        }, { onConflict: "session_id,traveler_id" });
-        await admin.from("traveler_connections").insert({
-          session_id: body.session_id, from_traveler_id: travelerId, to_traveler_id: invitedId,
-          connection_type: decision.invitation.connection_type, explanation: decision.invitation.explanation,
-          initiated_by: "traveler", source_message_ids: [completed?.assistant_message?.id].filter(Boolean),
-        });
+      if (invitedSlug && invitedSlug !== slugify(decision.traveler?.canonical_name ?? "")) {
         await admin.from("session_events").insert({
-          session_id: body.session_id, event_type: "traveler_invoked_traveler",
-          payload: { from_traveler_id: travelerId, to_traveler_id: invitedId, canonical_name: decision.invitation.canonical_name, explanation: decision.invitation.explanation },
+          session_id: body.session_id,
+          event_type: "traveler_invitation_pending",
+          payload: {
+            from_traveler_id: travelerId,
+            invited_canonical_name: decision.invitation.canonical_name,
+            explanation: decision.invitation.explanation,
+            connection_type: decision.invitation.connection_type,
+          },
           source_message_id: completed?.assistant_message?.id ?? null,
         });
         await admin.from("sessions").update({
           active_state: { ...(session.active_state ?? {}), pending_invitation: {
-            traveler_id: invitedId, canonical_name: decision.invitation.canonical_name,
-            invited_by: decision.traveler?.canonical_name ?? null, explanation: decision.invitation.explanation,
+            canonical_name: decision.invitation.canonical_name,
+            traveler_type: normalizeTravelerType(decision.invitation.traveler_type),
+            disambiguation: decision.invitation.disambiguation,
+            time_context: decision.invitation.time_context,
+            invited_by_traveler_id: travelerId,
+            invited_by: decision.traveler?.canonical_name ?? null,
+            explanation: decision.invitation.explanation,
+            connection_type: decision.invitation.connection_type,
           } },
         }).eq("id", body.session_id);
       }
