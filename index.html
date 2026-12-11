@@ -74,9 +74,9 @@ h2{font-size:25px;margin:0 0 8px;color:#eee8dc}
 #statusPanel p{margin:5px 0 0;font-size:12px}
 #logout{padding:8px 14px;font-size:12px}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #d1bd94;outline-offset:3px}
-.intro-screen{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:28px;background:radial-gradient(ellipse at 50% 42%,rgba(61,94,85,.28),transparent 40%),linear-gradient(145deg,#091012,#111b1c 55%,#0b1113);transition:opacity .85s ease,visibility .85s ease}
+.intro-screen{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:clamp(12px,3vh,28px) max(16px,env(safe-area-inset-right)) clamp(12px,3vh,28px) max(16px,env(safe-area-inset-left));overflow-y:auto;overscroll-behavior:contain;background:radial-gradient(ellipse at 50% 42%,rgba(61,94,85,.28),transparent 40%),linear-gradient(145deg,#091012,#111b1c 55%,#0b1113);transition:opacity .85s ease,visibility .85s ease}
 .intro-screen.leaving{opacity:0;visibility:hidden;pointer-events:none}
-.intro-inner{width:min(680px,100%);text-align:center;display:flex;align-items:center;flex-direction:column}
+.intro-inner{width:min(680px,100%);min-width:0;margin:auto;text-align:center;display:flex;align-items:center;flex-direction:column}
 .intro-symbol{width:min(52vw,260px);height:auto;margin:0 auto 20px;overflow:visible}
 .intro-symbol .ring{fill:none;stroke:rgba(199,181,143,.3);stroke-width:1}
 .intro-symbol .ring2{fill:none;stroke:rgba(131,170,157,.55);stroke-width:1.2;stroke-dasharray:3 9;animation:orbit 32s linear infinite;transform-origin:130px 130px}
@@ -88,7 +88,38 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .intro-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 .intro-actions button{min-width:165px}
 .intro-foot{font-size:11px;color:#75847e;margin-top:25px;letter-spacing:.06em}
-@media(max-width:680px){body{padding:18px 15px 46px}.welcome{min-height:250px;padding:26px 0}.welcome-art{width:230px;right:-92px;top:45%;opacity:.28}.welcome-copy{max-width:100%}.panel{padding:19px;margin:16px 0;border-radius:18px}.session-top{align-items:flex-start;flex-wrap:wrap}.session-top button{width:100%}.msg{padding:15px}.msg.user{margin-left:3%}.msg.assistant{margin-right:2%}.row{gap:7px}.row button{padding:11px 10px;font-size:13px}#send{width:100%}}
+@media(max-width:680px){
+body{padding:14px 12px calc(28px + env(safe-area-inset-bottom))}
+.welcome{min-height:210px;padding:22px 0}
+.welcome-art{width:210px;right:-100px;top:45%;opacity:.22}
+.welcome-copy{max-width:100%}
+.panel{padding:16px;margin:13px 0;border-radius:17px}
+.session-top{align-items:flex-start;flex-direction:column;gap:13px}
+.session-top>div:first-child{width:100%}
+.session-top>div:last-child{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(76px,auto);gap:8px;width:100%;flex:1 1 100%!important}
+.session-top button{width:auto!important;min-width:0;padding:11px 12px;font-size:13px;white-space:nowrap}
+.msg{padding:15px}
+.msg.user{margin-left:3%}
+.msg.assistant{margin-right:2%}
+.row{gap:7px}
+.row button{padding:11px 10px;font-size:13px}
+#send{width:100%}
+.intro-screen{place-items:start center;padding:calc(10px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom))}
+.intro-inner{min-height:min-content;justify-content:center;padding:4px 0 10px}
+.intro-symbol{width:clamp(104px,29vw,150px);height:auto;margin:0 auto 8px}
+.intro-kicker{font-size:9px;letter-spacing:.2em;margin:0 0 7px}
+.intro-inner h1{font-size:clamp(32px,9vw,43px);line-height:1.05;margin:0 0 9px}
+.intro-copy{font-size:13px;line-height:1.48;margin:0 auto 10px;max-width:520px}
+.intro-actions{width:100%;gap:8px;margin-top:3px}
+.intro-actions button{min-width:0;flex:1;padding:11px 12px;font-size:13px}
+.intro-foot{font-size:9px;margin-top:12px;letter-spacing:.04em}
+}
+@media(max-height:700px) and (max-width:680px){
+.intro-symbol{width:90px;margin-bottom:5px}
+.intro-inner h1{font-size:30px;margin-bottom:6px}
+.intro-copy{font-size:12px;line-height:1.38;margin-bottom:7px}
+.intro-foot{margin-top:8px}
+}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
 </style>
 </head>
@@ -139,8 +170,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div id="conversationView">
   <div id="chat"></div>
   <textarea id="message" aria-label="Tu mensaje" placeholder="¿Qué te gustaría poner en conversación?" maxlength="20000"></textarea>
-  <button id="send">Enviar mensaje</button>
-  <p class="small">La conversación puede tardar unos instantes en responder.</p>
+  <button id="send" type="button">Enviar mensaje</button>
+  <p class="small" id="sendStatus" role="status" aria-live="polite">La conversación puede tardar unos instantes en responder.</p>
 </div>
 <div id="libraryView" class="hidden">
   <div class="row"><button id="librarySessions">Encuentros</button><button id="libraryTravelers" class="secondary">Viajeros encontrados</button></div>
@@ -391,7 +422,53 @@ $("showChat").onclick=()=>showWorkspaceView("conversation");
 $("showLibrary").onclick=()=>{showWorkspaceView("library");loadLibrarySessions()};
 $("librarySessions").onclick=loadLibrarySessions;
 $("libraryTravelers").onclick=loadLibraryTravelers;
-$("send").onclick=async()=>{const content=$("message").value.trim();if(!sessionId){status("Primero comenzá un encuentro.");return}if(!content){status("Escribí un mensaje.");return}const button=$("send");button.disabled=true;status("Procesando…");try{const {data,error}=await supabase.functions.invoke("conversation-api",{body:{session_id:sessionId,content,idempotency_key:crypto.randomUUID()}});if(error){status("La solicitud falló: "+await describeFunctionError(error));return}if(data.user_message)addMessage("user",data.user_message.content);if(data.assistant_message)addAssistantMessage(data.assistant_message);$("message").value="";status("La conversación continúa.");}catch(e){status("Error: "+e.message)}finally{button.disabled=false}};
+let sendingMessage=false;
+function setSendingState(sending,message){
+  sendingMessage=sending;
+  $("send").disabled=sending;
+  $("message").disabled=sending;
+  $("send").textContent=sending?"Esperando respuesta…":"Enviar mensaje";
+  $("sendStatus").textContent=message;
+  $("sendStatus").style.color=sending?"#c8b58e":"";
+}
+$("send").onclick=async()=>{
+  if(sendingMessage)return;
+  const content=$("message").value.trim();
+  if(!sessionId){$("sendStatus").textContent="Primero comenzá un encuentro.";return}
+  if(!content){$("sendStatus").textContent="Escribí un mensaje antes de enviarlo.";return}
+  const button=$("send");
+  setSendingState(true,"Tu mensaje está en camino. Esperá la respuesta para continuar.");
+  try{
+    const {data,error}=await supabase.functions.invoke("conversation-api",{
+      body:{session_id:sessionId,content,idempotency_key:crypto.randomUUID()}
+    });
+    if(error){
+      const detail=await describeFunctionError(error);
+      $("sendStatus").textContent="No se pudo enviar: "+detail;
+      status("La solicitud no se completó.");
+      return;
+    }
+    if(data?.error){
+      $("sendStatus").textContent="No se pudo enviar: "+data.error;
+      return;
+    }
+    if(data?.user_message)addMessage("user",data.user_message.content);
+    if(data?.assistant_message){
+      addAssistantMessage(data.assistant_message);
+      $("message").value="";
+      $("sendStatus").textContent="La conversación continúa.";
+      $("chat").lastElementChild?.scrollIntoView({behavior:"smooth",block:"end"});
+    }else if(data?.turn?.status==="processing"){
+      $("sendStatus").textContent="Tu mensaje quedó en proceso. Esperá antes de volver a enviarlo.";
+    }else{
+      $("sendStatus").textContent="El mensaje fue recibido, pero todavía no llegó una respuesta. Revisá el estado antes de reenviarlo.";
+    }
+  }catch(e){
+    $("sendStatus").textContent="Error al enviar: "+(e?.message||"Error inesperado");
+  }finally{
+    setSendingState(false,$("sendStatus").textContent);
+  }
+};
 function closeIntro(){const screen=$("introScreen");if(screen){screen.classList.add("leaving");localStorage.setItem("circular-pub-intro-seen","1");setTimeout(()=>screen.remove(),900)}}
 $("enterPub").onclick=closeIntro;
 $("skipIntro").onclick=closeIntro;
