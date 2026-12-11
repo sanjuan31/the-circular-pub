@@ -372,11 +372,12 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     });
 
     const outputContract = `Return ONLY one valid JSON object. The response must be JSON, not prose, not markdown, and not a schema description.
+LANGUAGE REQUIREMENT: Write every user-facing word in the language of the CURRENT user message. Detect it from the exact current message, not from device language, interface language, previous turns, or these instructions. If the current message is English, respond in English; if Spanish, respond in Spanish. This applies to the host, every traveler, greetings, and transitions. This rule overrides any language used in examples.
 Choose one structure:
 Host:
-{"participant_role":"host","traveler":null,"content":"Respuesta completa en español.","transition":"none","invitation":null}
+{"participant_role":"host","traveler":null,"content":"Complete response in the current user message language.","transition":"none","invitation":null}
 One traveler:
-{"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","user_requested":false,"transition":"none","invitation":null}
+{"participant_role":"traveler","traveler":{"canonical_name":"Exact name","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Complete response in the current user message language.","user_requested":false,"transition":"none","invitation":null}
 Several travelers in the same assistant turn (only when the user explicitly asks for a joint encounter, or a genuinely necessary brief exchange):
 {"participant_role":"traveler","traveler":{"canonical_name":"Primer nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"dialogue":[{"traveler":{"canonical_name":"Primer nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Primera intervención sustantiva.","user_requested":true},{"traveler":{"canonical_name":"Segundo nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Segunda intervención que responde desde su propia voz.","user_requested":true}],"transition":"none","invitation":null}
 Rules:
@@ -430,7 +431,7 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
         ...baseMessages,
         {
           role: "system",
-          content: `Your previous response did not satisfy the JSON contract. Produce the complete response again now. JSON is mandatory. Return exactly one valid JSON object. For a host response use {"participant_role":"host","traveler":null,"content":"Respuesta completa en español.","transition":"none","invitation":null}. For one traveler use {"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","user_requested":false,"transition":"none","invitation":null}. If the user explicitly requested several travelers, preserve the group using "dialogue":[{"traveler":{"canonical_name":"Nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Intervención","user_requested":true},{"traveler":{"canonical_name":"Otro nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta propia","user_requested":true}] with 1–4 distinct speakers. Each speaker must have their own voice. Never use one traveler to impersonate another. ${fallbackTraveler ? "The latest traveler still present is " + JSON.stringify(fallbackTraveler) + "; continue them unless another already-present or explicitly summoned traveler/group is appropriate." : "Use the actual selected or explicitly summoned traveler identities."} Use only valid JSON syntax, no markdown, no comments, no prose outside the object. Preserve every Pub, epistemic, historical, and conversational rule from the preceding instructions.`,
+          content: `Your previous response did not satisfy the JSON contract. Produce the complete response again now. JSON is mandatory. Return exactly one valid JSON object. For a host response use {"participant_role":"host","traveler":null,"content":"Complete response in the current user message language.","transition":"none","invitation":null}. For one traveler use {"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Complete response in the current user message language.","user_requested":false,"transition":"none","invitation":null}. If the user explicitly requested several travelers, preserve the group using "dialogue":[{"traveler":{"canonical_name":"Nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Intervención","user_requested":true},{"traveler":{"canonical_name":"Otro nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta propia","user_requested":true}] with 1–4 distinct speakers. Each speaker must have their own voice. Never use one traveler to impersonate another. ${fallbackTraveler ? "The latest traveler still present is " + JSON.stringify(fallbackTraveler) + "; continue them unless another already-present or explicitly summoned traveler/group is appropriate." : "Use the actual selected or explicitly summoned traveler identities."} Use only valid JSON syntax, no markdown, no comments, no prose outside the object. Preserve every Pub, epistemic, historical, and conversational rule from the preceding instructions.`,
         },
       ], { maxOutputTokens: 4096 });
       durationMs += Date.now() - retryStartedAt;
@@ -452,7 +453,7 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
           durationMs: Date.now() - retryStartedAt,
         });
         // Last-resort recovery: if a traveler is already present, ask the model
-        // for plain Spanish prose instead of another strict JSON envelope. The
+        // for plain-language prose instead of another strict JSON envelope. The
         // speaker identity comes from persisted conversation state, not inference.
         if (fallbackTraveler) {
           try {
@@ -461,7 +462,7 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
               ...built.messages,
               {
                 role: "system",
-                content: "Responde directamente al último mensaje del usuario, en español natural y en primera persona como el viajero que ya está presente en esta conversación. No escribas JSON, etiquetas, encabezados técnicos ni explicaciones sobre tu rol. No inventes recuerdos, citas ni hechos biográficos. Si no sabes algo, dilo con honestidad. Ofrece una respuesta sustantiva, no una entrevista.",
+                content: `Respond directly to the latest user message in the language of that message, not the interface or earlier turns. Speak naturally in first person as the traveler already present. The latest user message is: ${JSON.stringify(body.content)}. Do not write JSON, labels, technical headings, or explanations of your role. Do not invent memories, quotations, or biographical facts. If you do not know something, say so honestly. Give a substantive response, not an interview.`,
               },
             ], { maxOutputTokens: 1800, responseFormat: "text" });
             durationMs += Date.now() - fallbackStartedAt;
