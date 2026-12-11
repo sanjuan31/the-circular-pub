@@ -183,7 +183,11 @@ Do not invent events, quotations, traveler relationships, or conclusions. Treat 
     const completion = await createDeepSeekCompletion([
       { role: "system", content: systemPrompt },
       { role: "user", content: JSON.stringify(memoryInput) },
-    ], { maxOutputTokens: 3000, responseFormat: "text" });
+    ], {
+      maxOutputTokens: 3000,
+      responseFormat: "text",
+      telemetry: { sessionId: input.sessionId, turnId: input.turnId, callKind: "memory" },
+    });
 
     stage = "parse_memory";
     let parsed: any;
