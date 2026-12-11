@@ -56,6 +56,18 @@ async function describeFunctionError(error){
 }
 function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("logout").classList.toggle("hidden",!user);$("signup").disabled=!!user;$("login").disabled=!!user;if(user)status("Sesión autenticada: "+user.email)}
 function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?"Vos":(speaker||"Anfitrión");el.textContent=label+"\n"+content;$("chat").append(el)}
+function addAssistantMessage(message){
+  const segments=message?.metadata?.dialogue_segments;
+  if(Array.isArray(segments)&&segments.length){
+    for(const segment of segments){
+      if(typeof segment?.content==="string"&&segment.content.trim()){
+        addMessage("assistant",segment.content,segment.canonical_name||"Viajero");
+      }
+    }
+    return;
+  }
+  addMessage("assistant",message?.content??"",message?.traveler?.canonical_name??null);
+}
 async function restoreLatestSession(user){
   sessionId=null; $("chat").replaceChildren(); $("sessionid").textContent="Buscando tu sesión activa…";
   const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"get_latest_active_session"}});
