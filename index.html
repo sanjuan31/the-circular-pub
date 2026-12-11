@@ -64,7 +64,10 @@ async function restoreLatestSession(user){
   sessionId=data.session.id; $("sessionid").textContent=sessionId;
   const {data:history,error:historyError}=await supabase.functions.invoke("session-api",{body:{action:"list_messages",session_id:sessionId,limit:100}});
   if(historyError){status("Sesión recuperada, pero no se pudo cargar el historial.");return}
-  for(const message of (history?.messages??[])) addMessage(message.role==="user"?"user":"assistant",message.content,message.traveler?.canonical_name??null);
+  for(const message of (history?.messages??[])){
+    if(message.role==="user") addMessage("user",message.content);
+    else addAssistantMessage(message);
+  }
   status("Sesión anterior recuperada. Podés continuar donde quedaste.");
 }
 async function refresh(){
@@ -76,7 +79,7 @@ $("signup").onclick=async()=>{const email=$("email").value.trim(),password=$("pa
 $("login").onclick=async()=>{const {data,error}=await supabase.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){status("No se pudo iniciar sesión: "+error.message);return}showAuth(data.user);await restoreLatestSession(data.user)};
 $("logout").onclick=async()=>{await supabase.auth.signOut();sessionId=null;$("sessionid").textContent="Todavía no creada";$("chat").replaceChildren();await refresh();status("Sesión cerrada.")};
 $("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Prueba del Pub"}});if(error){status("No se pudo crear la sesión: "+error.message);return}sessionId=data.session.id;$("sessionid").textContent=sessionId;$("chat").replaceChildren();status("Sesión creada. Ya podés enviar un primer mensaje.")};
-$("send").onclick=async()=>{const content=$("message").value.trim();if(!sessionId){status("Primero creá una sesión.");return}if(!content){status("Escribí un mensaje.");return}if(!window.confirm("Esto enviará una solicitud a DeepSeek y puede consumir saldo de la API. ¿Autorizás esta llamada?"))return;const button=$("send");button.disabled=true;status("Procesando…");try{const {data,error}=await supabase.functions.invoke("conversation-api",{body:{session_id:sessionId,content,idempotency_key:crypto.randomUUID()}});if(error){status("La solicitud falló: "+await describeFunctionError(error));return}if(data.user_message)addMessage("user",data.user_message.content);if(data.assistant_message)addMessage("assistant",data.assistant_message.content,data.assistant_message.traveler?.canonical_name??null);$("message").value="";status("Turno: "+data.turn?.status+" · Contexto estimado: "+(data.context?.estimated_input_tokens??"—")+" tokens. "+(data.turn?.replayed?"Respuesta recuperada sin generar otra vez.":"Respuesta guardada."));}catch(e){status("Error: "+e.message)}finally{button.disabled=false}};
+$("send").onclick=async()=>{const content=$("message").value.trim();if(!sessionId){status("Primero creá una sesión.");return}if(!content){status("Escribí un mensaje.");return}if(!window.confirm("Esto enviará una solicitud a DeepSeek y puede consumir saldo de la API. ¿Autorizás esta llamada?"))return;const button=$("send");button.disabled=true;status("Procesando…");try{const {data,error}=await supabase.functions.invoke("conversation-api",{body:{session_id:sessionId,content,idempotency_key:crypto.randomUUID()}});if(error){status("La solicitud falló: "+await describeFunctionError(error));return}if(data.user_message)addMessage("user",data.user_message.content);if(data.assistant_message)addAssistantMessage(data.assistant_message);$("message").value="";status("Turno: "+data.turn?.status+" · Contexto estimado: "+(data.context?.estimated_input_tokens??"—")+" tokens. "+(data.turn?.replayed?"Respuesta recuperada sin generar otra vez.":"Respuesta guardada."));}catch(e){status("Error: "+e.message)}finally{button.disabled=false}};
 supabase.auth.onAuthStateChange((_event,session)=>showAuth(session?.user??null));
 await refresh();
 </script>
