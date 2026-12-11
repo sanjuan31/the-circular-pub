@@ -102,3 +102,17 @@ Todavía no:
 - implementa streaming de respuestas.
 
 Los mensajes guardados por esta función siguen siendo fuente primaria. La ruta de conversación generativa está documentada por separado en [CONVERSATION_API.md](./CONVERSATION_API.md); su primera versión está desplegada, pero aún no fue validada end-to-end con un usuario autenticado ni una llamada real al proveedor.
+
+
+### Consultar el recorrido de encuentros
+
+```json
+{ "action": "list_sessions", "limit": 20 }
+{ "action": "get_session_journey", "session_id": "UUID" }
+{ "action": "list_encountered_travelers" }
+```
+
+- list_sessions devuelve sesiones propias ordenadas por actividad, con paginación mediante before_updated_at.
+- get_session_journey reúne viajeros que participaron, eventos, conexiones, hilos conceptuales y el snapshot más reciente de una sesión.
+- list_encountered_travelers devuelve únicamente viajeros que efectivamente aparecieron en sesiones del usuario, agrupados con sus encuentros. No consulta ni construye un catálogo de candidatos.
+- Todas las consultas usan el contexto autenticado del usuario y respetan RLS. Los límites de respuesta están acotados para evitar cargar recorridos completos innecesariamente.
