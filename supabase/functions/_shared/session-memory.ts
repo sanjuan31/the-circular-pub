@@ -75,8 +75,32 @@ export async function maybeUpdateSessionMemory(
 
     const delta = deltaRows ?? [];
     // One snapshot per roughly eight complete user/assistant exchanges.
-    // If compaction fails, the next turn retries because the checkpoint did not move.
     if (delta.length < 16) return { updated: false, reason: "below_threshold" };
+
+    // A failed compaction must not be retried on every user turn with the same
+    // expensive input. Limit each session to one attempt per 30 minutes.
+    const { data: priorAttempt, error: attemptReadError } = await admin
+      .from("session_memory_compaction_attempts")
+      .select("last_attempt_at")
+      .eq("session_id", input.sessionId)
+      .maybeSingle();
+    if (attemptReadError) return { updated: false, reason: "attempt_state_read_failed" };
+    if (priorAttempt?.last_attempt_at) {
+      const lastAttemptAt = Date.parse(priorAttempt.last_attempt_at);
+      if (Number.isFinite(lastAttemptAt) && Date.now() - lastAttemptAt < 30 * 60 * 1000) {
+        return { updated: false, reason: "retry_cooldown" };
+      }
+    }
+    const attemptedThroughSequence = Number(delta[delta.length - 1]?.sequence_number ?? afterSequence);
+    const { error: attemptWriteError } = await admin
+      .from("session_memory_compaction_attempts")
+      .upsert({
+        session_id: input.sessionId,
+        last_attempt_at: new Date().toISOString(),
+        last_error_code: null,
+        attempted_through_sequence: attemptedThroughSequence,
+      }, { onConflict: "session_id" });
+    if (attemptWriteError) return { updated: false, reason: "attempt_state_write_failed" };
 
     stage = "traveler_state_read";
     const { data: sessionTravelerRows } = await admin
@@ -185,6 +209,7 @@ Do not invent events, quotations, traveler relationships, or conclusions. Treat 
         usage: completion.usage,
         durationMs: Date.now() - startedAt,
       });
+      await admin.from("session_memory_compaction_attempts").update({ last_error_code: "invalid_memory_json" }).eq("session_id", input.sessionId);
       return { updated: false, reason: "invalid_memory_json" };
     }
 
@@ -199,6 +224,7 @@ Do not invent events, quotations, traveler relationships, or conclusions. Treat 
         usage: completion.usage,
         durationMs: Date.now() - startedAt,
       });
+      await admin.from("session_memory_compaction_attempts").update({ last_error_code: "empty_memory_summary" }).eq("session_id", input.sessionId);
       return { updated: false, reason: "empty_memory_summary" };
     }
 
@@ -242,6 +268,7 @@ Do not invent events, quotations, traveler relationships, or conclusions. Treat 
     if (Number(savedVersion) !== expectedVersion + 1) {
       return { updated: false, reason: "snapshot_version_changed" };
     }
+    await admin.from("session_memory_compaction_attempts").delete().eq("session_id", input.sessionId);
     return { updated: true, reason: "saved" };
   } catch (error) {
     // Keep diagnostics useful without logging prompts, responses, or personal content.
@@ -249,6 +276,7 @@ Do not invent events, quotations, traveler relationships, or conclusions. Treat 
       ? error.code
       : error instanceof Error ? error.name : "unknown_error";
     console.error("session memory compaction failed", { stage, error_code: errorCode, error_detail: error instanceof DeepSeekError ? error.message.slice(0, 180) : null });
+    await admin.from("session_memory_compaction_attempts").update({ last_error_code: errorCode }).eq("session_id", input.sessionId);
     if (stage === "deepseek_completion") {
       await recordModelUsage(admin, {
         userId: input.userId,
