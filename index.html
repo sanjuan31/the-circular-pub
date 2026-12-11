@@ -56,6 +56,10 @@ h2{font-size:25px;margin:0 0 8px;color:#eee8dc}
 .msg.assistant{margin-right:5%}
 #send{display:block;margin:12px 0 6px;min-width:190px}
 #conversationView>.small{margin-top:12px}
+.support-pub{display:flex;flex-direction:column;align-items:center;gap:8px;margin:34px 0 4px;padding:22px 16px;border-top:1px solid rgba(200,181,142,.16);text-align:center}
+.support-pub p{margin:0;font-size:13px;line-height:1.6}
+.support-pub a{display:inline-flex;align-items:center;justify-content:center;min-width:170px;padding:11px 20px;border:1px solid rgba(200,181,142,.32);border-radius:999px;background:rgba(200,181,142,.1);color:#e8dcc3;text-decoration:none;font-weight:700;transition:background .2s,border-color .2s}
+.support-pub a:hover{background:rgba(200,181,142,.18);border-color:rgba(200,181,142,.55)}
 .library-list{display:flex;flex-direction:column;gap:10px;margin:12px 0}
 .library-card{background:rgba(24,35,37,.72);border:1px solid rgba(200,181,142,.15);border-radius:16px;padding:17px}
 .library-card h3{font-size:19px;font-weight:500;margin:0 0 5px;color:#eee8dc}
@@ -172,6 +176,7 @@ body{padding:14px 12px calc(28px + env(safe-area-inset-bottom))}
   <textarea id="message" aria-label="Tu mensaje" placeholder="¿Qué te gustaría poner en conversación?" maxlength="20000"></textarea>
   <button id="send" type="button">Enviar mensaje</button>
   <p class="small" id="sendStatus" role="status" aria-live="polite">La conversación puede tardar unos instantes en responder.</p>
+  <footer class="support-pub"><p>Si este espacio te acompaña, ayudá a mantener abierto el Pub.</p><a href="https://www.patreon.com/" target="_blank" rel="noopener noreferrer">Donar en Patreon</a></footer>
 </div>
 <div id="libraryView" class="hidden">
   <div class="row"><button id="librarySessions">Encuentros</button><button id="libraryTravelers" class="secondary">Viajeros encontrados</button></div>
@@ -202,6 +207,15 @@ async function describeFunctionError(error){
 function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("auth").classList.toggle("hidden",!!user);$("logout").classList.toggle("hidden",!user);$("statusPanel").classList.toggle("hidden",!!user);if(user)status("Tu espacio está listo.");}
 function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?"Vos":(speaker||"Anfitrión");el.textContent=label+"\n"+content;$("chat").append(el);return el}
 
+function trimConversationWindow(){
+  const chat=$("chat");
+  while(chat.querySelectorAll(".msg.assistant").length>3){
+    const firstAssistant=chat.querySelector(".msg.assistant");
+    let current=chat.firstElementChild;
+    while(current&&current!==firstAssistant){const next=current.nextElementSibling;current.remove();current=next;}
+    if(firstAssistant)firstAssistant.remove();
+  }
+}
 function addAssistantMessage(message){
   const segments=message?.metadata?.dialogue_segments;
   let first=null;
@@ -212,9 +226,12 @@ function addAssistantMessage(message){
         if(!first)first=el;
       }
     }
-    return first;
+    trimConversationWindow();
+    return $("chat").querySelector(".msg.assistant");
   }
-  return addMessage("assistant",message?.content??"",message?.traveler?.canonical_name??null);
+  const added=addMessage("assistant",message?.content??"",message?.traveler?.canonical_name??null);
+  trimConversationWindow();
+  return $("chat").querySelector(".msg.assistant")||added;
 }
 function positionNewResponse(userElement,assistantElement){
   if(!assistantElement)return;
@@ -421,6 +438,7 @@ async function restoreLatestSession(user){
     if(message.role==="user") addMessage("user",message.content);
     else addAssistantMessage(message);
   }
+  trimConversationWindow();
   $("newsession").textContent="Nuevo encuentro";status("Tu encuentro anterior está listo para continuar.");
 }
 async function refresh(){
