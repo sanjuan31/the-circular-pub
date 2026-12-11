@@ -700,7 +700,9 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
         }
       }
       const invitedState = travelerState.find((item: any) => item.traveler_id === invitedId);
-      if (invitedId && invitedId !== travelerId && invitedState?.status !== "rejected" && invitedState?.status !== "departed") {
+      if (invitedId && invitedId !== travelerId &&
+          !persistedDialogue.some((speaker) => speaker.traveler_id === invitedId) &&
+          invitedState?.status !== "rejected" && invitedState?.status !== "departed") {
         await admin.from("session_travelers").upsert({
           session_id: body.session_id, traveler_id: invitedId, status: "present",
           arrival_reason: decision.invitation.explanation, source_message_ids: [completed?.assistant_message?.id].filter(Boolean),
