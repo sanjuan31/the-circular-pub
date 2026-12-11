@@ -57,7 +57,7 @@ type ProviderCallContext = {
 };
 
 function auditProviderCall(
-  provider: "gemini" | "deepseek",
+  provider: "gemini" | "deepseek" | "openrouter",
   model: string,
   messages: DeepSeekMessage[],
   options: { telemetry?: ProviderCallContext },
@@ -207,9 +207,107 @@ async function createDeepSeekDirectCompletion(
  * Gemini is the preferred provider. DeepSeek remains an optional fallback.
  * All provider credentials are read only from Supabase Edge Function secrets.
  */
+
+/**
+ * OpenRouter free-only adapter.
+ * The fixed openrouter/free router selects only currently free models.
+ * When this key is configured, failures are fail-closed: no paid provider fallback.
+ */
+async function createOpenRouterFreeCompletion(
+  messages: DeepSeekMessage[],
+  options: { signal?: AbortSignal; maxOutputTokens?: number; responseFormat?: "json_object" | "text"; telemetry?: ProviderCallContext } = {},
+): Promise<DeepSeekResult> {
+  const apiKey = Deno.env.get("OPENROUTER_API_KEY");
+  if (!apiKey) throw new DeepSeekError("missing_api_key", "The OpenRouter API key is not configured.");
+  if (!Array.isArray(messages) || messages.length === 0) {
+    throw new DeepSeekError("invalid_response", "At least one message is required.");
+  }
+
+  const model = "openrouter/free";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const abortFromCaller = () => controller.abort();
+  options.signal?.addEventListener("abort", abortFromCaller, { once: true });
+  let auditLogged = false;
+  const startedAt = Date.now();
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://thecircularpub.com",
+        "X-Title": "The Circular Pub",
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        stream: false,
+        temperature: 0.2,
+        max_tokens: Math.min(MAX_OUTPUT_TOKENS, Math.max(1, Math.floor(options.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS))),
+        ...(options.responseFormat === "text" ? {} : { response_format: { type: "json_object" } }),
+      }),
+      signal: controller.signal,
+    });
+    auditProviderCall("openrouter", model, messages, options, 1, {
+      outcome: response.ok ? "http_ok" : "http_error",
+      http_status: response.status,
+      duration_ms: Date.now() - startedAt,
+    });
+    auditLogged = true;
+    if (!response.ok) {
+      throw new DeepSeekError("provider_error", `OpenRouter free router returned HTTP ${response.status}.`);
+    }
+
+    let payload: Record<string, unknown>;
+    try { payload = await response.json(); }
+    catch { throw new DeepSeekError("invalid_provider_json", "OpenRouter returned invalid JSON."); }
+    const choices = payload.choices;
+    if (!Array.isArray(choices) || choices.length === 0) {
+      throw new DeepSeekError("no_completion_choices", "OpenRouter returned no completion choices.");
+    }
+    const choice = choices[0] as Record<string, unknown>;
+    const message = choice.message as Record<string, unknown> | undefined;
+    const content = typeof message?.content === "string" ? message.content.trim() : "";
+    const usage = (payload.usage ?? {}) as Record<string, unknown>;
+    const finishReason = typeof choice.finish_reason === "string" ? choice.finish_reason : "unknown";
+    if (!content) {
+      throw new DeepSeekError("empty_completion", `OpenRouter returned no usable completion (finish_reason=${finishReason}).`);
+    }
+    return {
+      content,
+      model: typeof payload.model === "string" ? payload.model : model,
+      finishReason,
+      usage: {
+        promptTokens: nullableNumber(usage.prompt_tokens),
+        completionTokens: nullableNumber(usage.completion_tokens),
+        totalTokens: nullableNumber(usage.total_tokens),
+        promptCacheHitTokens: null,
+        promptCacheMissTokens: null,
+      },
+    };
+  } catch (error) {
+    if (!auditLogged) {
+      auditProviderCall("openrouter", model, messages, options, 1, {
+        outcome: "request_error",
+        duration_ms: Date.now() - startedAt,
+        error_code: error instanceof DeepSeekError ? error.code : error instanceof DOMException && error.name === "AbortError" ? "timeout" : "network_error",
+      });
+    }
+    if (error instanceof DeepSeekError) throw error;
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new DeepSeekError("timeout", "The OpenRouter request timed out.");
+    }
+    throw new DeepSeekError("provider_error", "The OpenRouter request could not be completed.");
+  } finally {
+    clearTimeout(timeout);
+    options.signal?.removeEventListener("abort", abortFromCaller);
+  }
+}
+
 async function createGeminiCompletion(
   messages: DeepSeekMessage[],
-  options: { signal?: AbortSignal; maxOutputTokens?: number; responseFormat?: "json_object" | "text" } = {},
+  options: { signal?: AbortSignal; maxOutputTokens?: number; responseFormat?: "json_object" | "text"; telemetry?: ProviderCallContext } = {},
 ): Promise<DeepSeekResult> {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) {
@@ -358,8 +456,14 @@ async function createGeminiCompletion(
  */
 export async function createDeepSeekCompletion(
   messages: DeepSeekMessage[],
-  options: { signal?: AbortSignal; maxOutputTokens?: number; responseFormat?: "json_object" | "text" } = {},
+  options: { signal?: AbortSignal; maxOutputTokens?: number; responseFormat?: "json_object" | "text"; telemetry?: ProviderCallContext } = {},
 ): Promise<DeepSeekResult> {
+  // A configured OpenRouter key switches the Pub to the free-only router.
+  // Fail closed on any error: never fall through to Gemini or DeepSeek billing.
+  if (Deno.env.get("OPENROUTER_API_KEY")) {
+    return await createOpenRouterFreeCompletion(messages, options);
+  }
+
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
   const deepseekKey = Deno.env.get("DEEPSEEK_API_KEY");
   const preferDeepSeek = Deno.env.get("AI_PROVIDER") === "deepseek";
