@@ -208,7 +208,7 @@ function applyTranslations(translations,locale){
 async function loadInterfaceLanguage(){
  const locale=detectedLocale();if(locale==="es"){currentLocale=locale;document.documentElement.lang=locale;return}
  try{const {data,error}=await supabase.functions.invoke("interface-i18n",{body:{locale}});if(error)throw error;if(data?.translations&&data?.locale)applyTranslations(data.translations,data.locale)}
- catch(error){console.warn("Interface translation unavailable; using Spanish fallback.",error?.message||error);document.documentElement.lang=locale}
+ catch(error){console.warn("Interface translation unavailable; using Spanish fallback.",error?.message||error);document.documentElement.lang="es"}
 }
 
 const $=id=>document.getElementById(id);
