@@ -134,12 +134,22 @@ Do not invent events, quotations, traveler relationships, or conclusions. Treat 
     const completion = await createDeepSeekCompletion([
       { role: "system", content: systemPrompt },
       { role: "user", content: JSON.stringify(memoryInput) },
-    ], { maxOutputTokens: 1100 });
+    ], { maxOutputTokens: 1800, responseFormat: "text" });
 
     stage = "parse_memory";
     let parsed: any;
     try {
-      parsed = JSON.parse(completion.content);
+      const raw = completion.content.trim()
+        .replace(/^\x60\x60\x60(?:json)?\s*/i, "")
+        .replace(/\s*\x60\x60\x60$/, "");
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        const firstBrace = raw.indexOf("{");
+        const lastBrace = raw.lastIndexOf("}");
+        if (firstBrace < 0 || lastBrace <= firstBrace) throw new Error("json_object_not_found");
+        parsed = JSON.parse(raw.slice(firstBrace, lastBrace + 1));
+      }
     } catch {
       await recordModelUsage(admin, {
         userId: input.userId,
