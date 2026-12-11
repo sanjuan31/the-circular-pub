@@ -250,22 +250,19 @@ function addAssistantMessage(message){
       }
     }
     trimConversationWindow();
-    return $("chat").querySelector(".msg.assistant");
+    return first;
   }
   const added=addMessage("assistant",message?.content??"",message?.traveler?.canonical_name??null);
   trimConversationWindow();
-  return $("chat").querySelector(".msg.assistant")||added;
+  return added;
 }
 function positionNewResponse(userElement,assistantElement){
   if(!assistantElement)return;
   requestAnimationFrame(()=>{
-    const userTop=userElement?.getBoundingClientRect().top;
     const assistantTop=assistantElement.getBoundingClientRect().top;
-    const lastBottom=$("chat").lastElementChild?.getBoundingClientRect().bottom??assistantElement.getBoundingClientRect().bottom;
-    const groupHeight=lastBottom-(Number.isFinite(userTop)?userTop:assistantTop);
-    const availableHeight=Math.max(240,window.innerHeight-170);
-    const anchor=userElement&&groupHeight<=availableHeight?userElement:assistantElement;
-    anchor.scrollIntoView({behavior:"smooth",block:"start"});
+    const preferredOffset=Math.max(88,Math.round(window.innerHeight*0.18));
+    const targetTop=Math.max(0,window.scrollY+assistantTop-preferredOffset);
+    window.scrollTo({top:targetTop,behavior:"smooth"});
   });
 }
 function node(tag,className,text){
