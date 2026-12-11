@@ -66,7 +66,7 @@ export async function maybeUpdateSessionMemory(
     stage = "messages_read";
     const { data: deltaRows, error: messagesError } = await admin
       .from("messages")
-      .select("id, sequence_number, role, traveler_id, content, created_at")
+      .select("id, sequence_number, role, traveler_id, content, metadata, created_at")
       .eq("session_id", input.sessionId)
       .gt("sequence_number", afterSequence)
       .order("sequence_number", { ascending: true })
@@ -114,17 +114,25 @@ export async function maybeUpdateSessionMemory(
       .order("created_at", { ascending: false })
       .limit(12);
 
-    const dialogue = delta.map((item: any) => {
+    const dialogue = delta.flatMap((item: any) => {
+      const segments = item.metadata?.dialogue_segments;
+      if (item.role !== "user" && Array.isArray(segments) && segments.length) {
+        return segments.slice(0, 4).map((segment: any) => ({
+          sequence: item.sequence_number,
+          speaker: cleanText(segment?.canonical_name, 160) || "Viajero",
+          content: cleanText(segment?.content, 650),
+        })).filter((entry: any) => entry.content);
+      }
       const speaker = item.role === "user"
         ? "Usuario"
         : item.traveler_id
         ? travelerById.get(item.traveler_id)?.canonical_name ?? "Viajero"
         : "Anfitrión";
-      return {
+      return [{
         sequence: item.sequence_number,
         speaker,
         content: cleanText(item.content, 650),
-      };
+      }];
     });
 
     const memoryInput = {
