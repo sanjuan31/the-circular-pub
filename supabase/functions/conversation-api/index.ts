@@ -401,7 +401,10 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
       { role: "system" as const, content: outputContract },
     ];
     const firstStartedAt = Date.now();
-    let completion = await createDeepSeekCompletion(baseMessages, { maxOutputTokens: 4096 });
+    let completion = await createDeepSeekCompletion(baseMessages, {
+      maxOutputTokens: 4096,
+      telemetry: { sessionId: body.session_id, turnId: turn.id, callKind: "main" },
+    });
     let durationMs = Date.now() - firstStartedAt;
 
     // Parse strictly. If the provider violates JSON mode, make one bounded repair
@@ -433,7 +436,10 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
           role: "system",
           content: `Your previous response did not satisfy the JSON contract. Produce the complete response again now. JSON is mandatory. Return exactly one valid JSON object. For a host response use {"participant_role":"host","traveler":null,"content":"Complete response in the current user message language.","transition":"none","invitation":null}. For one traveler use {"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Complete response in the current user message language.","user_requested":false,"transition":"none","invitation":null}. If the user explicitly requested several travelers, preserve the group using "dialogue":[{"traveler":{"canonical_name":"Nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Intervención","user_requested":true},{"traveler":{"canonical_name":"Otro nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta propia","user_requested":true}] with 1–4 distinct speakers. Each speaker must have their own voice. Never use one traveler to impersonate another. ${fallbackTraveler ? "The latest traveler still present is " + JSON.stringify(fallbackTraveler) + "; continue them unless another already-present or explicitly summoned traveler/group is appropriate." : "Use the actual selected or explicitly summoned traveler identities."} Use only valid JSON syntax, no markdown, no comments, no prose outside the object. Preserve every Pub, epistemic, historical, and conversational rule from the preceding instructions.`,
         },
-      ], { maxOutputTokens: 4096 });
+      ], {
+        maxOutputTokens: 4096,
+        telemetry: { sessionId: body.session_id, turnId: turn.id, callKind: "other" },
+      });
       durationMs += Date.now() - retryStartedAt;
 
       try {
