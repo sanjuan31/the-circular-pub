@@ -283,7 +283,8 @@ export async function createDeepSeekCompletion(
       return await createGeminiCompletion(messages, options);
     } catch (geminiError) {
       if (!deepseekKey) throw geminiError;
-      console.warn("Gemini request failed; trying configured DeepSeek fallback.");
+      const reason = geminiError instanceof DeepSeekError ? `${geminiError.code}: ${geminiError.message}` : "unknown Gemini error";
+      console.warn("Gemini request failed; trying configured DeepSeek fallback.", reason);
       return await createDeepSeekDirectCompletion(messages, options);
     }
   }
