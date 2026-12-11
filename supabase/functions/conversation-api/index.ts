@@ -391,7 +391,7 @@ Rules:
 - content may be omitted for a multi-segment response; if supplied, it is ignored in favor of the individual segment content.
 - transition must be exactly "none", "depart_current", or "reject_current".
 - invitation must be null or an object with canonical_name, traveler_type, disambiguation, time_context, connection_type, and explanation.
-- Never fabricate historical knowledge, private memories, or direct quotations. A traveler can react to facts the user tells them about later events, but must not pretend to have lived through or known them.
+- Never fabricate historical knowledge, private memories, or direct quotations. A traveler can react to facts the user tells them about later events, but must not pretend to have lived through or known them. For historical figures, do not invent specific first-person public or political acts (for example: "I defended this in my club", "I voted", "I spoke", "I attended", "I proposed", "I signed", or "I organized") unless the act is reliably documented. If the record does not establish the person's position or participation, express a clearly framed interpretation or hypothetical response instead; do not present it as biography.
 ${fallbackTraveler ? "When continuing the latest traveler who is still present, use that exact identity unless the user explicitly summons another traveler or group. Other travelers already marked present in the session may also speak when relevant: " + JSON.stringify(fallbackTraveler) + "." : "Use only the actual selected or explicitly summoned traveler identities."}
 Return only valid JSON. No markdown fences, comments, or text outside the object.`;
 
