@@ -5,10 +5,30 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path android:fillColor="#0C1114" android:pathData="M0,0h108v108h-108z" />
-    <path android:fillColor="#00000000" android:strokeColor="#C8B58E" android:strokeWidth="1.5"
-        android:pathData="M54,12a42,42 0,1 0,0.1 0" />
-    <path android:fillColor="#00000000" android:strokeColor="#86AAA0" android:strokeWidth="1.5"
-        android:pathData="M54,22a32,32 0,1 0,0.1 0" />
-    <path android:fillColor="#C8B58E" android:pathData="M54,43a11,11 0,1 0,0.1 0" />
-    <path android:fillColor="#86AAA0" android:pathData="M54,50a4,4 0,1 0,0.1 0" />
+
+    <!-- The same concentric rings as the welcome screen -->
+    <path android:fillColor="#00000000" android:strokeColor="#4DC8B58E"
+        android:strokeWidth="0.65"
+        android:pathData="M54,10.7a43.3,43.3 0,1 0,0.1 0" />
+    <path android:fillColor="#00000000" android:strokeColor="#6686AAA0"
+        android:strokeWidth="0.6"
+        android:pathData="M54,21.5a32.5,32.5 0,1 0,0.1 0" />
+
+    <!-- Intersecting orbital ellipses -->
+    <path android:fillColor="#00000000" android:strokeColor="#9986AAA0"
+        android:strokeWidth="0.75"
+        android:pathData="M7.8,54 C7.8,41.4 28.5,31.5 54,31.5 C79.5,31.5 100.2,41.4 100.2,54 C100.2,66.6 79.5,76.5 54,76.5 C28.5,76.5 7.8,66.6 7.8,54 Z" />
+    <group android:pivotX="54" android:pivotY="54" android:rotation="42">
+        <path android:fillColor="#00000000" android:strokeColor="#9986AAA0"
+            android:strokeWidth="0.75"
+            android:pathData="M54,7.8 C66.6,7.8 76.5,28.5 76.5,54 C76.5,79.5 66.6,100.2 54,100.2 C41.4,100.2 31.5,79.5 31.5,54 C31.5,28.5 41.4,7.8 54,7.8 Z" />
+    </group>
+
+    <!-- Luminous center and the three points from the original symbol -->
+    <path android:fillColor="#29443F" android:pathData="M54,41a13,13 0,1 0,0.1 0" />
+    <path android:fillColor="#73988C" android:pathData="M54,44.5a9.5,9.5 0,1 0,0.1 0" />
+    <path android:fillColor="#C8C0A4" android:pathData="M54,48a6,6 0,1 0,0.1 0" />
+    <path android:fillColor="#D2BD91" android:pathData="M10.5,54a1.55,1.55 0,1 0,0.1 0" />
+    <path android:fillColor="#D2BD91" android:pathData="M82.8,25.4a1.35,1.35 0,1 0,0.1 0" />
+    <path android:fillColor="#D2BD91" android:pathData="M62.8,99a1.35,1.35 0,1 0,0.1 0" />
 </vector>
