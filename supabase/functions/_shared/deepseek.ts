@@ -306,10 +306,36 @@ export async function createDeepSeekCompletion(
   const preferDeepSeek = Deno.env.get("AI_PROVIDER") === "deepseek";
 
   if (geminiKey && !preferDeepSeek) {
-    // Do not silently fall back to DeepSeek: its account may be out of credit,
-    // and replacing the original Gemini diagnostic with a fallback error hides
-    // the actual cause of failure.
-    return await createGeminiCompletion(messages, options);
+    try {
+      return await createGeminiCompletion(messages, options);
+    } catch (geminiError) {
+      // Do not launch a second provider request if the caller cancelled the turn.
+      if (options.signal?.aborted) throw geminiError;
+      if (!deepseekKey) throw geminiError;
+
+      const primaryMessage = geminiError instanceof Error
+        ? geminiError.message.slice(0, 220)
+        : "Gemini failed for an unknown reason.";
+      console.warn("Gemini failed; trying configured DeepSeek continuity fallback.", {
+        error_code: geminiError instanceof DeepSeekError ? geminiError.code : "unknown_error",
+      });
+
+      try {
+        return await createDeepSeekDirectCompletion(messages, options);
+      } catch (deepSeekError) {
+        const fallbackMessage = deepSeekError instanceof Error
+          ? deepSeekError.message.slice(0, 180)
+          : "DeepSeek failed for an unknown reason.";
+        console.error("Both configured AI providers failed.", {
+          primary: primaryMessage,
+          fallback: fallbackMessage,
+        });
+        throw new DeepSeekError(
+          "provider_error",
+          `Gemini failed (${primaryMessage}) and DeepSeek fallback failed (${fallbackMessage}).`,
+        );
+      }
+    }
   }
 
   if (preferDeepSeek || deepseekKey) {
