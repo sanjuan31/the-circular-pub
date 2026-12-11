@@ -452,50 +452,11 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
           usage: completion.usage,
           durationMs: Date.now() - retryStartedAt,
         });
-        // Last-resort recovery: if a traveler is already present, ask the model
-        // for plain-language prose instead of another strict JSON envelope. The
-        // speaker identity comes from persisted conversation state, not inference.
-        if (fallbackTraveler) {
-          try {
-            const fallbackStartedAt = Date.now();
-            const prose = await createDeepSeekCompletion([
-              ...built.messages,
-              {
-                role: "system",
-                content: `Respond directly to the latest user message in the language of that message, not the interface or earlier turns. Speak naturally in first person as the traveler already present. The latest user message is: ${JSON.stringify(body.content)}. Do not write JSON, labels, technical headings, or explanations of your role. Do not invent memories, quotations, or biographical facts. If you do not know something, say so honestly. Give a substantive response, not an interview.`,
-              },
-            ], { maxOutputTokens: 1800, responseFormat: "text" });
-            durationMs += Date.now() - fallbackStartedAt;
-            await recordModelUsage(admin, {
-              userId,
-              sessionId: body.session_id,
-              turnId: turn.id,
-              model: prose.model,
-              callKind: "other",
-              usage: prose.usage,
-              durationMs: Date.now() - fallbackStartedAt,
-            });
-            if (prose.content.trim().length > 0) {
-              decision = {
-                participant_role: "traveler",
-                traveler: fallbackTraveler,
-                content: prose.content.trim().slice(0, 20000),
-                transition: "none",
-              };
-            } else {
-              throw new Error("empty_plain_text_fallback");
-            }
-          } catch (fallbackError) {
-            console.error("plain-text traveler fallback failed", {
-              error: fallbackError instanceof Error ? fallbackError.message : "unknown",
-            });
-            await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "invalid_model_output", p_retryable: true });
-            return json({ error: "The model could not produce a valid response; the turn can be retried" }, 502);
-          }
-        } else {
-          await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "invalid_model_output", p_retryable: true });
-          return json({ error: "The model could not produce a valid response; the turn can be retried" }, 502);
-        }
+        // Two total model completions per user turn are the hard retry budget.
+        // Do not launch a third prose fallback: malformed output is cheaper to
+        // report as retryable than to multiply provider spend.
+        await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "invalid_model_output", p_retryable: true });
+        return json({ error: "The model could not produce a valid response; the turn can be retried" }, 502);
       }
     }
 
