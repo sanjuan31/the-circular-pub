@@ -137,7 +137,7 @@ body{padding:14px 12px calc(28px + env(safe-area-inset-bottom))}
     <h1>The Circular Pub</h1>
     <p class="intro-copy">No es una red social ni un catálogo de personajes. Es un lugar para poner una idea en conversación y encontrarse con viajeros —personas, voces, obras y presencias de otros tiempos— que pueden abrir perspectivas inesperadas.</p>
     <p class="intro-copy">Aquí la conversación es el centro. Los encuentros dejan memoria, pero no imponen un camino: cada diálogo puede descubrir el suyo.</p>
-    <div class="intro-actions"><button id="enterPub">Entrar al Pub</button><button id="skipIntro" class="tertiary">Ir directamente</button></div>
+    <div class="intro-actions"><button id="enterPub">Entrar al Pub</button></div>
     <p class="intro-foot">UNA CONVERSACIÓN PUEDE ABRIR MUCHOS CAMINOS</p>
   </div>
 </div>
@@ -485,7 +485,6 @@ $("send").onclick=async()=>{
 };
 function closeIntro(){const screen=$("introScreen");if(screen){screen.classList.add("leaving");setTimeout(()=>screen.remove(),900)}}
 $("enterPub").onclick=closeIntro;
-$("skipIntro").onclick=closeIntro;
 supabase.auth.onAuthStateChange((_event,session)=>showAuth(session?.user??null));
 await refresh();
 
