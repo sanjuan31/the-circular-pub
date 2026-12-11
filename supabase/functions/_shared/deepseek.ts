@@ -190,32 +190,59 @@ async function createGeminiCompletion(
   options.signal?.addEventListener("abort", abortFromCaller, { once: true });
 
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "x-goog-api-key": apiKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
-          contents,
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: Math.min(
-              MAX_OUTPUT_TOKENS,
-              Math.max(1, Math.floor(options.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)),
-            ),
-            ...(options.responseFormat === "text" ? {} : { responseMimeType: "application/json" }),
-          },
-        }),
-        signal: controller.signal,
+    const requestBody = JSON.stringify({
+      ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
+      contents,
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: Math.min(
+          MAX_OUTPUT_TOKENS,
+          Math.max(1, Math.floor(options.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)),
+        ),
+        ...(options.responseFormat === "text" ? {} : { responseMimeType: "application/json" }),
       },
-    );
+    });
 
-    if (!response.ok) {
-      throw new DeepSeekError("provider_error", `Gemini returned HTTP ${response.status}.`);
+    // Google documents HTTP 503 as temporary service unavailability. Retry at
+    // most twice with bounded backoff; use Flash-Lite on the final attempt.
+    const retryModels = [model, model, "gemini-3.5-flash-lite"];
+    const retryDelays = [0, 1000, 2000];
+    let response: Response | null = null;
+    for (let attempt = 0; attempt < retryModels.length; attempt++) {
+      if (retryDelays[attempt] > 0) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+      }
+      response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(retryModels[attempt])}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "x-goog-api-key": apiKey,
+            "Content-Type": "application/json",
+          },
+          body: requestBody,
+          signal: controller.signal,
+        },
+      );
+      if (response.ok || response.status !== 503) break;
+    }
+
+    if (!response || !response.ok) {
+      const status = response?.status ?? 0;
+      let providerMessage = "";
+      if (response) {
+        try {
+          const errorPayload = await response.clone().json();
+          const errorObject = errorPayload?.error as Record<string, unknown> | undefined;
+          if (typeof errorObject?.message === "string") {
+            providerMessage = errorObject.message.slice(0, 240);
+          }
+        } catch { /* Keep diagnostics to the HTTP status only. */ }
+      }
+      throw new DeepSeekError(
+        "provider_error",
+        `Gemini returned HTTP ${status}.${providerMessage ? ` ${providerMessage}` : ""}`,
+      );
     }
 
     let payload: Record<string, unknown>;
@@ -279,14 +306,10 @@ export async function createDeepSeekCompletion(
   const preferDeepSeek = Deno.env.get("AI_PROVIDER") === "deepseek";
 
   if (geminiKey && !preferDeepSeek) {
-    try {
-      return await createGeminiCompletion(messages, options);
-    } catch (geminiError) {
-      if (!deepseekKey) throw geminiError;
-      const reason = geminiError instanceof DeepSeekError ? `${geminiError.code}: ${geminiError.message}` : "unknown Gemini error";
-      console.warn("Gemini request failed; trying configured DeepSeek fallback.", reason);
-      return await createDeepSeekDirectCompletion(messages, options);
-    }
+    // Do not silently fall back to DeepSeek: its account may be out of credit,
+    // and replacing the original Gemini diagnostic with a fallback error hides
+    // the actual cause of failure.
+    return await createGeminiCompletion(messages, options);
   }
 
   if (preferDeepSeek || deepseekKey) {
