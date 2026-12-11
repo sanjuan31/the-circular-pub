@@ -223,7 +223,7 @@ Do not invent events, quotations, traveler relationships, or conclusions. Treat 
     const errorCode = error instanceof DeepSeekError
       ? error.code
       : error instanceof Error ? error.name : "unknown_error";
-    console.error("session memory compaction failed", { stage, error_code: errorCode });
+    console.error("session memory compaction failed", { stage, error_code: errorCode, error_detail: error instanceof DeepSeekError ? error.message.slice(0, 180) : null });
     if (stage === "deepseek_completion") {
       await recordModelUsage(admin, {
         userId: input.userId,
