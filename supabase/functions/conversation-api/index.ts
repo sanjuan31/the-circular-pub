@@ -102,7 +102,10 @@ function parseDecision(raw: string, fallbackTraveler?: Decision["traveler"]): De
   const transition = item.transition === "depart_current" || item.transition === "reject_current"
     ? item.transition : "none";
   if (item.participant_role === "traveler") {
-    const rawSegments = Array.isArray(item.dialogue) ? item.dialogue.slice(0, 4) : [];
+    if (Array.isArray(item.dialogue) && item.dialogue.length > 4) {
+      throw new Error("too_many_travelers_in_turn");
+    }
+    const rawSegments = Array.isArray(item.dialogue) ? item.dialogue : [];
     const candidates = rawSegments.length ? rawSegments : [{
       traveler: item.traveler,
       content: item.content,
@@ -151,7 +154,8 @@ function parseDecision(raw: string, fallbackTraveler?: Decision["traveler"]): De
         user_requested: false,
       });
     }
-    if (dialogue.length > 4 || dialogue.reduce((sum, part) => sum + part.content.length, 0) > 20000) {
+    const formattedDialogue = dialogue.map((part) => part.traveler.canonical_name + ":\\n" + part.content).join("\\n\\n");
+    if (dialogue.length > 4 || formattedDialogue.length > 20000) {
       throw new Error("too_many_or_oversized_traveler_segments");
     }
     const rawInvitation = item.invitation && typeof item.invitation === "object" && !Array.isArray(item.invitation)
@@ -172,7 +176,7 @@ function parseDecision(raw: string, fallbackTraveler?: Decision["traveler"]): De
       participant_role: "traveler",
       traveler: dialogue[0].traveler,
       dialogue,
-      content: dialogue.map((part) => part.traveler.canonical_name + ":\\n" + part.content).join("\\n\\n"),
+      content: formattedDialogue,
       transition,
       invitation,
     };
