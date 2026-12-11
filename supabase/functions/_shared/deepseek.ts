@@ -160,94 +160,106 @@ async function createDeepSeekDirectCompletion(
 }
 
 
+
 /**
- * Multi-provider completion adapter.
- * Groq is preferred when GROQ_API_KEY is configured; DeepSeek remains a
- * fallback (and can be preferred explicitly with AI_PROVIDER=deepseek).
- * Both providers are called server-side only. Provider keys never leave Supabase.
+ * Gemini is the preferred provider. DeepSeek remains an optional fallback.
+ * All provider credentials are read only from Supabase Edge Function secrets.
  */
-async function createGroqCompletion(
+async function createGeminiCompletion(
   messages: DeepSeekMessage[],
   options: { signal?: AbortSignal; maxOutputTokens?: number; responseFormat?: "json_object" | "text" } = {},
 ): Promise<DeepSeekResult> {
-  const apiKey = Deno.env.get("GROQ_API_KEY");
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) {
-    throw new DeepSeekError("missing_api_key", "The Groq API key is not configured on the server.");
+    throw new DeepSeekError("missing_api_key", "The Gemini API key is not configured on the server.");
   }
   if (!Array.isArray(messages) || messages.length === 0) {
     throw new DeepSeekError("invalid_response", "At least one message is required.");
   }
 
-  const model = Deno.env.get("GROQ_MODEL") || "openai/gpt-oss-120b";
+  const model = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
+  const systemText = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
+  const contents = messages.filter((m) => m.role !== "system").map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.content }],
+  }));
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   const abortFromCaller = () => controller.abort();
   options.signal?.addEventListener("abort", abortFromCaller, { once: true });
 
   try {
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "x-goog-api-key": apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
+          contents,
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: Math.min(
+              MAX_OUTPUT_TOKENS,
+              Math.max(1, Math.floor(options.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)),
+            ),
+            ...(options.responseFormat === "text" ? {} : { responseMimeType: "application/json" }),
+          },
+        }),
+        signal: controller.signal,
       },
-      body: JSON.stringify({
-        model,
-        messages,
-        stream: false,
-        temperature: 0.2,
-        ...(options.responseFormat === "text" ? {} : { response_format: { type: "json_object" } }),
-        max_tokens: Math.min(
-          MAX_OUTPUT_TOKENS,
-          Math.max(1, Math.floor(options.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)),
-        ),
-      }),
-      signal: controller.signal,
-    });
+    );
 
     if (!response.ok) {
-      throw new DeepSeekError("provider_error", `Groq returned HTTP ${response.status}.`);
+      throw new DeepSeekError("provider_error", `Gemini returned HTTP ${response.status}.`);
     }
 
     let payload: Record<string, unknown>;
     try {
       payload = await response.json();
     } catch {
-      throw new DeepSeekError("invalid_provider_json", "Groq returned invalid JSON.");
+      throw new DeepSeekError("invalid_provider_json", "Gemini returned invalid JSON.");
     }
 
-    const choices = payload.choices;
-    if (!Array.isArray(choices) || choices.length === 0) {
-      throw new DeepSeekError("no_completion_choices", "Groq returned no completion choices.");
+    const candidates = payload.candidates;
+    if (!Array.isArray(candidates) || candidates.length === 0) {
+      throw new DeepSeekError("no_completion_choices", "Gemini returned no completion candidates.");
     }
-
-    const choice = choices[0] as Record<string, unknown>;
-    const message = choice.message as Record<string, unknown> | undefined;
-    const content = message?.content;
-    const usage = (payload.usage ?? {}) as Record<string, unknown>;
-    const finishReason = typeof choice.finish_reason === "string" ? choice.finish_reason : "unknown";
-    if (typeof content !== "string" || content.trim().length === 0) {
-      throw new DeepSeekError("empty_completion", `Groq returned no usable completion (finish_reason=${finishReason}).`);
+    const candidate = candidates[0] as Record<string, unknown>;
+    const candidateContent = candidate.content as Record<string, unknown> | undefined;
+    const parts = Array.isArray(candidateContent?.parts) ? candidateContent.parts : [];
+    const content = parts.map((part) => {
+      const p = part as Record<string, unknown>;
+      return typeof p.text === "string" ? p.text : "";
+    }).join("").trim();
+    const usage = (payload.usageMetadata ?? {}) as Record<string, unknown>;
+    const finishReason = typeof candidate.finishReason === "string" ? candidate.finishReason : "unknown";
+    if (!content) {
+      throw new DeepSeekError("empty_completion", `Gemini returned no usable completion (finish_reason=${finishReason}).`);
     }
 
     return {
-      content: content.trim(),
-      model: typeof payload.model === "string" ? payload.model : model,
+      content,
+      model: typeof payload.modelVersion === "string" ? payload.modelVersion : model,
       finishReason,
       usage: {
-        promptTokens: nullableNumber(usage.prompt_tokens),
-        completionTokens: nullableNumber(usage.completion_tokens),
-        totalTokens: nullableNumber(usage.total_tokens),
-        promptCacheHitTokens: nullableNumber(usage.prompt_cache_hit_tokens),
-        promptCacheMissTokens: nullableNumber(usage.prompt_cache_miss_tokens),
+        promptTokens: nullableNumber(usage.promptTokenCount),
+        completionTokens: nullableNumber(usage.candidatesTokenCount),
+        totalTokens: nullableNumber(usage.totalTokenCount),
+        promptCacheHitTokens: nullableNumber(usage.cachedContentTokenCount),
+        promptCacheMissTokens: null,
       },
     };
   } catch (error) {
     if (error instanceof DeepSeekError) throw error;
     if (error instanceof DOMException && error.name === "AbortError") {
-      throw new DeepSeekError("timeout", "The Groq request timed out.");
+      throw new DeepSeekError("timeout", "The Gemini request timed out.");
     }
-    throw new DeepSeekError("provider_error", "The Groq request could not be completed.");
+    throw new DeepSeekError("provider_error", "The Gemini request could not be completed.");
   } finally {
     clearTimeout(timeout);
     options.signal?.removeEventListener("abort", abortFromCaller);
@@ -255,23 +267,23 @@ async function createGroqCompletion(
 }
 
 /**
- * Backwards-compatible public name: existing conversation orchestration keeps
- * its current call sites while provider selection and fallback happen here.
+ * Backwards-compatible orchestration entry point. Existing conversation code
+ * keeps its current call sites; Gemini is primary and DeepSeek is fallback.
  */
 export async function createDeepSeekCompletion(
   messages: DeepSeekMessage[],
   options: { signal?: AbortSignal; maxOutputTokens?: number; responseFormat?: "json_object" | "text" } = {},
 ): Promise<DeepSeekResult> {
-  const groqKey = Deno.env.get("GROQ_API_KEY");
+  const geminiKey = Deno.env.get("GEMINI_API_KEY");
   const deepseekKey = Deno.env.get("DEEPSEEK_API_KEY");
   const preferDeepSeek = Deno.env.get("AI_PROVIDER") === "deepseek";
 
-  if (groqKey && !preferDeepSeek) {
+  if (geminiKey && !preferDeepSeek) {
     try {
-      return await createGroqCompletion(messages, options);
-    } catch (groqError) {
-      if (!deepseekKey) throw groqError;
-      console.warn("Groq request failed; trying configured DeepSeek fallback.");
+      return await createGeminiCompletion(messages, options);
+    } catch (geminiError) {
+      if (!deepseekKey) throw geminiError;
+      console.warn("Gemini request failed; trying configured DeepSeek fallback.");
       return await createDeepSeekDirectCompletion(messages, options);
     }
   }
@@ -280,12 +292,12 @@ export async function createDeepSeekCompletion(
     try {
       return await createDeepSeekDirectCompletion(messages, options);
     } catch (deepSeekError) {
-      if (!groqKey) throw deepSeekError;
-      console.warn("DeepSeek request failed; trying configured Groq fallback.");
-      return await createGroqCompletion(messages, options);
+      if (!geminiKey) throw deepSeekError;
+      console.warn("DeepSeek request failed; trying configured Gemini fallback.");
+      return await createGeminiCompletion(messages, options);
     }
   }
 
-  if (groqKey) return await createGroqCompletion(messages, options);
+  if (geminiKey) return await createGeminiCompletion(messages, options);
   throw new DeepSeekError("missing_api_key", "No AI provider API key is configured on the server.");
 }
