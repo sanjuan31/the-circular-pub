@@ -67,7 +67,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   <div id="chat"></div>
   <textarea id="message" aria-label="Tu mensaje" placeholder="¿Qué te gustaría poner en conversación?" maxlength="20000"></textarea>
   <button id="send">Enviar mensaje</button>
-  <p class="small">Cada envío puede generar una llamada a DeepSeek y consumir saldo. El costo real depende del uso medido.</p>
+  <p class="small">La conversación puede tardar unos instantes en responder.</p>
 </div>
 <div id="libraryView" class="hidden">
   <div class="row"><button id="librarySessions">Encuentros</button><button id="libraryTravelers" class="secondary">Viajeros encontrados</button></div>
@@ -313,7 +313,7 @@ async function refresh(){
 $("signup").onclick=async()=>{const email=$("email").value.trim(),password=$("password").value;if(!email||password.length<8){status("Ingresá un correo y una contraseña de al menos 8 caracteres.");return}const {data,error}=await supabase.auth.signUp({email,password});if(error){status("No se pudo crear la cuenta: "+error.message);return}status(data.session?"Cuenta creada e iniciada.":"Cuenta creada. Revisá tu correo para confirmar la dirección y luego iniciá sesión.");await refresh()};
 $("login").onclick=async()=>{const {data,error}=await supabase.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){status("No se pudo iniciar sesión: "+error.message);return}showAuth(data.user);await restoreLatestSession(data.user)};
 $("logout").onclick=async()=>{await supabase.auth.signOut();sessionId=null;$("sessionid").textContent="Todavía no creada";$("chat").replaceChildren();await refresh();status("Sesión cerrada.")};
-$("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Prueba del Pub"}});if(error){status("No se pudo crear la sesión: "+error.message);return}sessionId=data.session.id;$("sessionid").textContent="Encuentro en curso";$("newsession").textContent="Nuevo encuentro";$("chat").replaceChildren();status("El encuentro comenzó. La conversación está abierta.")};
+$("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Nuevo encuentro"}});if(error){status("No se pudo crear la sesión: "+error.message);return}sessionId=data.session.id;$("sessionid").textContent="Encuentro en curso";$("newsession").textContent="Nuevo encuentro";$("chat").replaceChildren();status("El encuentro comenzó. La conversación está abierta.")};
 $("showChat").onclick=()=>showWorkspaceView("conversation");
 $("showLibrary").onclick=()=>{showWorkspaceView("library");loadLibrarySessions()};
 $("librarySessions").onclick=loadLibrarySessions;
