@@ -14,6 +14,21 @@ button.secondary{background:#2d3338;color:#eee;border:1px solid #555}button:disa
 .small{font-size:13px;color:#aaa}.status{white-space:pre-wrap;overflow-wrap:anywhere;color:#c9d6c8}
 #chat{display:flex;flex-direction:column;gap:10px}.msg{white-space:pre-wrap;padding:12px;border-radius:10px;background:#252a2e}.user{border-left:3px solid #9caa9b}.assistant{border-left:3px solid #c2ad82}
 .hidden{display:none}.row{display:flex;gap:8px}.row>*{flex:1}
+.nav{margin:14px 0 18px}.nav button{margin:0}
+.library-list{display:flex;flex-direction:column;gap:9px;margin:12px 0}
+.library-card{background:#202529;border:1px solid #41484d;border-radius:12px;padding:14px}
+.library-card h3{font-size:16px;font-weight:600;margin:0 0 5px;color:#eee}
+.library-card p{font-size:13px;margin:4px 0;color:#aaa}
+.library-card button{width:auto;margin:8px 6px 0 0;padding:9px 12px}
+.library-heading{font-size:17px;font-weight:600;margin:18px 0 8px;color:#e8e3d9}
+.library-empty{padding:18px;border:1px dashed #555;border-radius:12px;color:#aaa;line-height:1.5}
+.library-section{margin:14px 0;padding:14px;border:1px solid #414447;border-radius:12px;background:#191c1f}
+.library-section h3{font-size:15px;margin:0 0 9px;color:#e8e3d9}
+.library-section p{margin:6px 0;font-size:14px}
+.library-chip{display:inline-block;margin:4px 5px 4px 0;padding:5px 9px;border:1px solid #51585d;border-radius:20px;font-size:12px;color:#ddd}
+.library-transcript{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.library-transcript .msg{font-size:14px}
+
 </style>
 </head>
 <body>
@@ -28,11 +43,19 @@ button.secondary{background:#2d3338;color:#eee;border:1px solid #555}button:disa
 <p class="small">Usá una dirección tuya. No compartas la contraseña con nadie; se envía directamente a Supabase Auth por HTTPS.</p>
 </section>
 <section class="panel hidden" id="workspace">
-<div class="row"><div><strong>Sesión</strong><div class="small" id="sessionid">Todavía no creada</div></div><button id="newsession" class="secondary">Nueva sesión</button></div>
-<div id="chat"></div>
-<textarea id="message" placeholder="Escribí el primer mensaje para el Pub…" maxlength="20000"></textarea>
-<button id="send">Enviar mensaje</button>
-<p class="small">Cada envío genera una llamada a DeepSeek y puede consumir saldo. Estimación orientativa de un turno ordinario: alrededor de USD 0,00186 fuera de horario pico, si usa 6.000 tokens de entrada y 1.600 de salida. El costo real depende del uso medido.</p>
+<div class="row"><div><strong>Sesión</strong><div class="small" id="sessionid">Todavía no creada</div></div><button id="newsession" class="secondary">Nuevo encuentro</button></div>
+<div class="row nav"><button id="showChat">Conversación</button><button id="showLibrary" class="secondary">Biblioteca</button></div>
+<div id="conversationView">
+  <div id="chat"></div>
+  <textarea id="message" placeholder="Escribí para el Pub…" maxlength="20000"></textarea>
+  <button id="send">Enviar mensaje</button>
+  <p class="small">Cada envío puede generar una llamada a DeepSeek y consumir saldo. El costo real depende del uso medido.</p>
+</div>
+<div id="libraryView" class="hidden">
+  <div class="row"><button id="librarySessions">Encuentros</button><button id="libraryTravelers" class="secondary">Viajeros encontrados</button></div>
+  <div id="libraryContent"></div>
+  <div id="journeyDetail"></div>
+</div>
 </section>
 <section class="panel"><strong>Estado</strong><p class="status" id="status">Esperando inicio de sesión.</p></section>
 <script type="module">
@@ -56,6 +79,7 @@ async function describeFunctionError(error){
 }
 function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("logout").classList.toggle("hidden",!user);$("signup").disabled=!!user;$("login").disabled=!!user;if(user)status("Sesión autenticada: "+user.email)}
 function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?"Vos":(speaker||"Anfitrión");el.textContent=label+"\n"+content;$("chat").append(el)}
+
 function addAssistantMessage(message){
   const segments=message?.metadata?.dialogue_segments;
   if(Array.isArray(segments)&&segments.length){
@@ -67,6 +91,187 @@ function addAssistantMessage(message){
     return;
   }
   addMessage("assistant",message?.content??"",message?.traveler?.canonical_name??null);
+}
+function node(tag,className,text){
+  const el=document.createElement(tag);
+  if(className)el.className=className;
+  if(text!==undefined&&text!==null)el.textContent=String(text);
+  return el;
+}
+function formatDate(value){
+  if(!value)return "Fecha no disponible";
+  const date=new Date(value);
+  return Number.isNaN(date.getTime())?"Fecha no disponible":date.toLocaleString("es-UY",{dateStyle:"medium",timeStyle:"short"});
+}
+function addLibraryButton(parent,label,onClick){
+  const button=node("button","secondary",label);
+  button.onclick=onClick;
+  parent.append(button);
+  return button;
+}
+async function sessionApi(action,extra={}){
+  const {data,error}=await supabase.functions.invoke("session-api",{body:{action,...extra}});
+  if(error)throw error;
+  return data;
+}
+function showWorkspaceView(which){
+  $("conversationView").classList.toggle("hidden",which!=="conversation");
+  $("libraryView").classList.toggle("hidden",which!=="library");
+  $("showChat").classList.toggle("secondary",which!=="conversation");
+  $("showLibrary").classList.toggle("secondary",which!=="library");
+}
+async function loadLibrarySessions(){
+  const content=$("libraryContent");
+  content.replaceChildren(node("p","small","Cargando encuentros…"));
+  $("journeyDetail").replaceChildren();
+  try{
+    const result=await sessionApi("list_sessions",{limit:30});
+    content.replaceChildren(node("h3","library-heading","Tus encuentros"));
+    if(!result.sessions?.length){content.append(node("div","library-empty","Todavía no hay encuentros guardados."));return}
+    const list=node("div","library-list");
+    for(const session of result.sessions){
+      const card=node("article","library-card");
+      const title=session.title||"Encuentro sin título";
+      card.append(node("h3","",title));
+      card.append(node("p","",formatDate(session.updated_at)+" · "+session.status+" · memoria v"+(session.memory_version??0)));
+      addLibraryButton(card,"Abrir recorrido",()=>openJourney(session.id));
+      list.append(card);
+    }
+    content.append(list);
+    if(result.has_more)content.append(node("p","small","Mostrando los 30 encuentros más recientes."));
+  }catch(error){
+    content.replaceChildren(node("div","library-empty","No se pudieron cargar los encuentros: "+(error.message||"Error")));
+  }
+}
+async function loadLibraryTravelers(){
+  const content=$("libraryContent");
+  content.replaceChildren(node("p","small","Buscando viajeros encontrados…"));
+  $("journeyDetail").replaceChildren();
+  try{
+    const result=await sessionApi("list_encountered_travelers");
+    content.replaceChildren(node("h3","library-heading","Viajeros que encontraste"));
+    if(!result.travelers?.length){content.append(node("div","library-empty","Todavía no hay viajeros registrados en tus encuentros."));return}
+    const list=node("div","library-list");
+    for(const item of result.travelers){
+      const card=node("article","library-card");
+      card.append(node("h3","",item.traveler?.canonical_name||"Viajero"));
+      card.append(node("p","",item.traveler?.disambiguation||item.traveler?.traveler_type||""));
+      card.append(node("p","",item.appearances.length+" encuentro(s)"));
+      addLibraryButton(card,"Ver encuentros",()=>{
+        card.querySelector(".appearances")?.remove();
+        const details=node("div","appearances");
+        for(const appearance of item.appearances){
+          const line=node("p","",formatDate(appearance.introduced_at)+" · "+appearance.status);
+          details.append(line);
+          addLibraryButton(details,"Abrir encuentro",()=>openJourney(appearance.session_id));
+        }
+        card.append(details);
+      });
+      list.append(card);
+    }
+    content.append(list);
+    if(result.has_more)content.append(node("p","small","La lista alcanzó el límite de consulta; se mostrarán más encuentros en una próxima ampliación."));
+  }catch(error){
+    content.replaceChildren(node("div","library-empty","No se pudieron cargar los viajeros: "+(error.message||"Error")));
+  }
+}
+function renderTranscriptMessage(container,message){
+  const segments=message?.metadata?.dialogue_segments;
+  if(message.role!=="user"&&Array.isArray(segments)&&segments.length){
+    for(const segment of segments){
+      if(typeof segment?.content==="string"&&segment.content.trim())container.append(node("div","msg assistant",(segment.canonical_name||"Viajero")+"\n"+segment.content));
+    }
+    return;
+  }
+  const speaker=message.role==="user"?"Vos":(message.traveler?.canonical_name||(message.role==="host"?"Anfitrión":"Viajero"));
+  container.append(node("div","msg "+(message.role==="user"?"user":"assistant"),speaker+"\n"+(message.content||"")));
+}
+async function openJourney(id){
+  const detail=$("journeyDetail");
+  detail.replaceChildren(node("p","small","Recuperando el recorrido…"));
+  try{
+    const [journey,history]=await Promise.all([
+      sessionApi("get_session_journey",{session_id:id}),
+      sessionApi("list_messages",{session_id:id,limit:100})
+    ]);
+    detail.replaceChildren();
+    const session=journey.session;
+    const title=node("h3","library-heading",session.title||"Encuentro");
+    detail.append(title,node("p","small",formatDate(session.started_at)+" · "+session.status+" · "+(history.messages?.length||0)+" mensajes"));
+    const resume=node("button","", "Retomar este encuentro");
+    resume.onclick=()=>{
+      sessionId=session.id;
+      $("sessionid").textContent=session.id;
+      $("chat").replaceChildren();
+      for(const message of history.messages||[]){
+        if(message.role==="user")addMessage("user",message.content);
+        else addAssistantMessage(message);
+      }
+      showWorkspaceView("conversation");
+      status("Encuentro recuperado desde la Biblioteca. Podés continuar.");
+    };
+    detail.append(resume);
+    if(journey.memory_snapshot){
+      const box=node("section","library-section");
+      box.append(node("h3","","Hilo y memoria"));
+      box.append(node("p","",journey.memory_snapshot.summary||""));
+      if(journey.memory_snapshot.current_thread)box.append(node("p","", "Hilo actual: "+journey.memory_snapshot.current_thread));
+      const questions=journey.memory_snapshot.open_questions||[];
+      if(questions.length){
+        box.append(node("h3","","Preguntas abiertas"));
+        for(const question of questions)box.append(node("p","", "• "+question));
+      }
+      detail.append(box);
+    }
+    if(journey.travelers?.length){
+      const box=node("section","library-section");
+      box.append(node("h3","","Viajeros del encuentro"));
+      for(const item of journey.travelers){
+        const name=item.traveler?.canonical_name||"Viajero";
+        const chip=node("span","library-chip",name+" · "+item.status);
+        box.append(chip);
+        if(item.arrival_reason)box.append(node("p","small",item.arrival_reason));
+      }
+      detail.append(box);
+    }
+    if(journey.connections?.length){
+      const box=node("section","library-section");
+      box.append(node("h3","","Conexiones"));
+      for(const connection of journey.connections){
+        const from=connection.from_traveler?.canonical_name||"Un viajero";
+        const to=connection.to_traveler?.canonical_name||"otro viajero";
+        box.append(node("p","",from+" → "+to));
+        box.append(node("p","small",connection.connection_type+" · "+connection.explanation));
+      }
+      detail.append(box);
+    }
+    if(journey.concept_threads?.length){
+      const box=node("section","library-section");
+      box.append(node("h3","","Caminos conceptuales"));
+      for(const thread of journey.concept_threads){
+        box.append(node("p","",thread.label+" · "+thread.status));
+        if(thread.description)box.append(node("p","small",thread.description));
+      }
+      detail.append(box);
+    }
+    if(journey.events?.length){
+      const box=node("section","library-section");
+      box.append(node("h3","","Hitos del recorrido"));
+      for(const event of journey.events){
+        box.append(node("p","",formatDate(event.created_at)+" · "+event.event_type.replaceAll("_"," ")));
+      }
+      detail.append(box);
+    }
+    const transcript=node("section","library-section");
+    transcript.append(node("h3","","Conversación"));
+    const messages=node("div","library-transcript");
+    for(const message of history.messages||[])renderTranscriptMessage(messages,message);
+    transcript.append(messages);
+    if(history.has_more)transcript.append(node("p","small","Se muestran los últimos 100 mensajes de este encuentro."));
+    detail.append(transcript);
+  }catch(error){
+    detail.replaceChildren(node("div","library-empty","No se pudo abrir el recorrido: "+(error.message||"Error")));
+  }
 }
 async function restoreLatestSession(user){
   sessionId=null; $("chat").replaceChildren(); $("sessionid").textContent="Buscando tu sesión activa…";
@@ -91,6 +296,10 @@ $("signup").onclick=async()=>{const email=$("email").value.trim(),password=$("pa
 $("login").onclick=async()=>{const {data,error}=await supabase.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){status("No se pudo iniciar sesión: "+error.message);return}showAuth(data.user);await restoreLatestSession(data.user)};
 $("logout").onclick=async()=>{await supabase.auth.signOut();sessionId=null;$("sessionid").textContent="Todavía no creada";$("chat").replaceChildren();await refresh();status("Sesión cerrada.")};
 $("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Prueba del Pub"}});if(error){status("No se pudo crear la sesión: "+error.message);return}sessionId=data.session.id;$("sessionid").textContent=sessionId;$("chat").replaceChildren();status("Sesión creada. Ya podés enviar un primer mensaje.")};
+$("showChat").onclick=()=>showWorkspaceView("conversation");
+$("showLibrary").onclick=()=>{showWorkspaceView("library");loadLibrarySessions()};
+$("librarySessions").onclick=loadLibrarySessions;
+$("libraryTravelers").onclick=loadLibraryTravelers;
 $("send").onclick=async()=>{const content=$("message").value.trim();if(!sessionId){status("Primero creá una sesión.");return}if(!content){status("Escribí un mensaje.");return}if(!window.confirm("Esto enviará una solicitud a DeepSeek y puede consumir saldo de la API. ¿Autorizás esta llamada?"))return;const button=$("send");button.disabled=true;status("Procesando…");try{const {data,error}=await supabase.functions.invoke("conversation-api",{body:{session_id:sessionId,content,idempotency_key:crypto.randomUUID()}});if(error){status("La solicitud falló: "+await describeFunctionError(error));return}if(data.user_message)addMessage("user",data.user_message.content);if(data.assistant_message)addAssistantMessage(data.assistant_message);$("message").value="";status("Turno: "+data.turn?.status+" · Contexto estimado: "+(data.context?.estimated_input_tokens??"—")+" tokens. "+(data.turn?.replayed?"Respuesta recuperada sin generar otra vez.":"Respuesta guardada."));}catch(e){status("Error: "+e.message)}finally{button.disabled=false}};
 supabase.auth.onAuthStateChange((_event,session)=>showAuth(session?.user??null));
 await refresh();
