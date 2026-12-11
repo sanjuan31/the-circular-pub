@@ -4,47 +4,112 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Circular Pub</title>
 <style>
-:root{color-scheme:dark;font:16px system-ui;background:#111315;color:#e9e6df}
-body{max-width:760px;margin:0 auto;padding:24px 16px 60px}
-h1{font-weight:500;letter-spacing:.02em}p{line-height:1.5;color:#bdbab3}
-.panel{border:1px solid #414447;border-radius:14px;padding:18px;margin:16px 0;background:#191c1f}
-input,textarea,button{font:inherit;width:100%;box-sizing:border-box;border-radius:9px;padding:12px;margin:6px 0;background:#24282c;color:#eee;border:1px solid #50565b}
-textarea{min-height:100px;resize:vertical}button{cursor:pointer;background:#ded7c8;color:#171717;border:0;font-weight:650}
-button.secondary{background:#2d3338;color:#eee;border:1px solid #555}button:disabled{opacity:.45;cursor:wait}
-.small{font-size:13px;color:#aaa}.status{white-space:pre-wrap;overflow-wrap:anywhere;color:#c9d6c8}
-#chat{display:flex;flex-direction:column;gap:10px}.msg{white-space:pre-wrap;padding:12px;border-radius:10px;background:#252a2e}.user{border-left:3px solid #9caa9b}.assistant{border-left:3px solid #c2ad82}
-.hidden{display:none}.row{display:flex;gap:8px}.row>*{flex:1}
-.nav{margin:14px 0 18px}.nav button{margin:0}
-.library-list{display:flex;flex-direction:column;gap:9px;margin:12px 0}
-.library-card{background:#202529;border:1px solid #41484d;border-radius:12px;padding:14px}
-.library-card h3{font-size:16px;font-weight:600;margin:0 0 5px;color:#eee}
-.library-card p{font-size:13px;margin:4px 0;color:#aaa}
-.library-card button{width:auto;margin:8px 6px 0 0;padding:9px 12px}
-.library-heading{font-size:17px;font-weight:600;margin:18px 0 8px;color:#e8e3d9}
-.library-empty{padding:18px;border:1px dashed #555;border-radius:12px;color:#aaa;line-height:1.5}
-.library-section{margin:14px 0;padding:14px;border:1px solid #414447;border-radius:12px;background:#191c1f}
-.library-section h3{font-size:15px;margin:0 0 9px;color:#e8e3d9}
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap');
+:root{color-scheme:dark;--bg:#0c1114;--panel:rgba(20,29,32,.78);--line:rgba(193,177,142,.18);--text:#eeeae1;--muted:#a7aaa5;--gold:#c8b58e;--teal:#86aaa0;--shadow:0 24px 70px rgba(0,0,0,.28);font:16px 'DM Sans',sans-serif;background:var(--bg);color:var(--text)}
+*{box-sizing:border-box}
+html{min-height:100%;background:#0c1114}
+body{position:relative;isolation:isolate;max-width:1040px;margin:0 auto;padding:34px 24px 72px;min-height:100vh;overflow-x:hidden;background:radial-gradient(ellipse at 12% 8%,rgba(66,104,97,.18),transparent 34%),radial-gradient(ellipse at 92% 38%,rgba(143,111,72,.13),transparent 32%),linear-gradient(145deg,#0c1114 0%,#11191b 48%,#0b1114 100%)}
+body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.18;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.13'/%3E%3C/svg%3E")}
+body:after{content:"";position:fixed;width:560px;height:560px;border:1px solid rgba(190,174,140,.06);border-radius:50%;right:-300px;top:20%;z-index:-1;box-shadow:0 0 0 48px rgba(190,174,140,.018),0 0 0 100px rgba(190,174,140,.012);pointer-events:none}
+h1,h2,h3,.serif{font-family:'Playfair Display',Georgia,serif;font-weight:500}
+p{line-height:1.7;color:var(--muted)}
+button,input,textarea{font:inherit}
+button{cursor:pointer;transition:transform .22s ease,box-shadow .22s ease,background .22s ease,border-color .22s ease}
+button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 9px 24px rgba(0,0,0,.22)}
+button:active:not(:disabled){transform:translateY(0)}
+button:disabled{opacity:.48;cursor:wait}
+input,textarea{width:100%;border:1px solid rgba(185,190,178,.18);border-radius:14px;padding:14px 16px;margin:7px 0;background:rgba(8,14,16,.66);color:var(--text);outline:none;transition:border-color .2s,box-shadow .2s}
+input:focus,textarea:focus{border-color:rgba(200,181,142,.62);box-shadow:0 0 0 3px rgba(200,181,142,.08)}
+textarea{min-height:128px;resize:vertical;line-height:1.65}
+input::placeholder,textarea::placeholder{color:#77817e}
+button{border:1px solid transparent;border-radius:999px;padding:12px 20px;background:linear-gradient(135deg,#d6c49e,#b39b70);color:#17201e;font-weight:700;letter-spacing:.01em}
+button.secondary{background:rgba(220,225,215,.055);border-color:rgba(200,181,142,.25);color:#e7e2d7}
+button.tertiary{background:transparent;border-color:rgba(200,181,142,.17);color:#bdb7a9}
+.small{font-size:12px;color:#929b96;letter-spacing:.015em}
+.status{white-space:pre-wrap;overflow-wrap:anywhere;color:#c7d4cb}
+.panel{position:relative;margin:22px 0;padding:26px;border:1px solid var(--line);border-radius:22px;background:linear-gradient(145deg,rgba(25,36,38,.82),rgba(16,24,27,.84));box-shadow:var(--shadow);backdrop-filter:blur(18px)}
+.hidden{display:none!important}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{min-width:0;flex:1}
+.welcome{position:relative;min-height:280px;display:flex;flex-direction:column;justify-content:center;padding:32px 0 30px;overflow:hidden}
+.welcome-copy{position:relative;z-index:1;max-width:660px}
+.eyebrow{font-size:10px;letter-spacing:.25em;color:var(--gold);font-weight:700;margin:0 0 14px}
+h1{font-size:clamp(38px,7vw,66px);line-height:1.06;letter-spacing:-.035em;margin:0 0 18px;color:#f0eadf}
+.welcome .intro{font-size:clamp(16px,2.2vw,19px);line-height:1.75;color:#c8cec6;max-width:640px;margin:0 0 12px}
+.welcome-note{font-size:13px;color:#899792;max-width:600px}
+.welcome-art{position:absolute;width:min(42vw,390px);height:auto;right:2%;top:50%;transform:translateY(-50%);opacity:.76;filter:drop-shadow(0 0 35px rgba(117,157,143,.11));pointer-events:none}
+.art-orbit{transform-origin:200px 200px;animation:orbit 42s linear infinite}
+.art-pulse{animation:pulse 5s ease-in-out infinite}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{opacity:.45;transform:scale(.96)}50%{opacity:1;transform:scale(1.04)}}
+h2{font-size:25px;margin:0 0 8px;color:#eee8dc}
+.section-intro{font-size:14px;margin:4px 0 16px}
+#workspace{margin-top:14px}
+.session-top{justify-content:space-between;align-items:center;padding-bottom:17px;border-bottom:1px solid rgba(200,181,142,.12)}
+.session-top strong{font-family:'Playfair Display',Georgia,serif;font-size:23px;font-weight:500}
+.session-top button{flex:0 0 auto}
+.nav{margin:18px 0 24px;padding:5px;background:rgba(5,11,13,.42);border:1px solid rgba(200,181,142,.1);border-radius:999px}
+.nav button{margin:0;padding:10px 16px}
+#chat{display:flex;flex-direction:column;gap:17px;padding:8px 0 18px}
+.msg{white-space:pre-wrap;line-height:1.8;padding:18px 20px;border-radius:4px 17px 17px 17px;background:rgba(31,43,44,.72);border:1px solid rgba(175,188,173,.09);color:#e3e4dc}
+.msg.user{margin-left:9%;border-radius:17px 4px 17px 17px;border-color:rgba(200,181,142,.17);background:rgba(80,70,52,.19);color:#e7e0d1}
+.msg.assistant{margin-right:5%}
+#send{display:block;margin:12px 0 6px;min-width:190px}
+#conversationView>.small{margin-top:12px}
+.library-list{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+.library-card{background:rgba(24,35,37,.72);border:1px solid rgba(200,181,142,.15);border-radius:16px;padding:17px}
+.library-card h3{font-size:19px;font-weight:500;margin:0 0 5px;color:#eee8dc}
+.library-card p{font-size:13px;margin:4px 0;color:#9da8a2}
+.library-card button{width:auto;margin:10px 6px 0 0;padding:9px 15px}
+.library-heading{font-size:22px;font-weight:500;margin:20px 0 10px;color:#e8e3d9}
+.library-empty{padding:22px;border:1px dashed rgba(200,181,142,.25);border-radius:16px;color:#a8afa7;line-height:1.6}
+.library-section{margin:15px 0;padding:18px;border:1px solid rgba(200,181,142,.14);border-radius:17px;background:rgba(20,30,32,.62)}
+.library-section h3{font-size:19px;margin:0 0 10px;color:#e8e3d9}
 .library-section p{margin:6px 0;font-size:14px}
-.library-chip{display:inline-block;margin:4px 5px 4px 0;padding:5px 9px;border:1px solid #51585d;border-radius:20px;font-size:12px;color:#ddd}
-.library-transcript{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.library-chip{display:inline-block;margin:4px 5px 4px 0;padding:6px 11px;border:1px solid rgba(200,181,142,.24);border-radius:20px;font-size:12px;color:#ddd5c5}
+.library-transcript{display:flex;flex-direction:column;gap:9px;margin-top:12px}
 .library-transcript .msg{font-size:14px}
-
-
-.welcome{padding:28px 4px 18px}
-.eyebrow{font-size:11px;letter-spacing:.18em;color:#b8a98e;font-weight:650}
-h1{font-size:clamp(30px,7vw,44px);margin:10px 0 14px;letter-spacing:.015em}
-.welcome .intro{font-size:18px;line-height:1.55;color:#e1ddd4;max-width:650px}
-.welcome-note{font-size:14px;color:#aaa69e;max-width:620px}
-h2{font-size:20px;font-weight:550;margin:0 0 8px}
-.section-intro{font-size:14px;margin:4px 0 14px}
-.session-top{align-items:center}
-#send{margin-top:10px}
-button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #c7b895;outline-offset:2px}
-@media(max-width:520px){body{padding:14px 14px 42px}.welcome{padding-top:18px}.welcome .intro{font-size:16px}.panel{padding:15px}.session-top{align-items:stretch;flex-direction:column}.session-top button{width:100%}}
-
+#statusPanel{padding:13px 18px;background:rgba(15,22,24,.55);box-shadow:none;border-radius:14px}
+#statusPanel strong{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8e9d96}
+#statusPanel p{margin:5px 0 0;font-size:12px}
+#logout{padding:8px 14px;font-size:12px}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #d1bd94;outline-offset:3px}
+.intro-screen{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:28px;background:radial-gradient(ellipse at 50% 42%,rgba(61,94,85,.28),transparent 40%),linear-gradient(145deg,#091012,#111b1c 55%,#0b1113);transition:opacity .85s ease,visibility .85s ease}
+.intro-screen.leaving{opacity:0;visibility:hidden;pointer-events:none}
+.intro-inner{width:min(680px,100%);text-align:center;display:flex;align-items:center;flex-direction:column}
+.intro-symbol{width:min(52vw,260px);height:auto;margin:0 auto 20px;overflow:visible}
+.intro-symbol .ring{fill:none;stroke:rgba(199,181,143,.3);stroke-width:1}
+.intro-symbol .ring2{fill:none;stroke:rgba(131,170,157,.55);stroke-width:1.2;stroke-dasharray:3 9;animation:orbit 32s linear infinite;transform-origin:130px 130px}
+.intro-symbol .core{fill:url(#coreGlow);filter:drop-shadow(0 0 22px rgba(139,181,162,.42));animation:pulse 4.5s ease-in-out infinite}
+.intro-symbol .dot{fill:#d2bd91;filter:drop-shadow(0 0 8px rgba(210,189,145,.8))}
+.intro-kicker{font-size:10px;letter-spacing:.28em;color:var(--gold);font-weight:700;margin:0 0 14px}
+.intro-inner h1{font-size:clamp(38px,8vw,62px);margin:0 0 16px}
+.intro-copy{max-width:550px;font-size:16px;line-height:1.8;color:#bdc8c0;margin:0 auto 24px}
+.intro-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.intro-actions button{min-width:165px}
+.intro-foot{font-size:11px;color:#75847e;margin-top:25px;letter-spacing:.06em}
+@media(max-width:680px){body{padding:18px 15px 46px}.welcome{min-height:250px;padding:26px 0}.welcome-art{width:230px;right:-92px;top:45%;opacity:.28}.welcome-copy{max-width:100%}.panel{padding:19px;margin:16px 0;border-radius:18px}.session-top{align-items:flex-start;flex-wrap:wrap}.session-top button{width:100%}.msg{padding:15px}.msg.user{margin-left:3%}.msg.assistant{margin-right:2%}.row{gap:7px}.row button{padding:11px 10px;font-size:13px}#send{width:100%}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
+<div class="intro-screen" id="introScreen" aria-label="Bienvenida a The Circular Pub">
+  <div class="intro-inner">
+    <svg class="intro-symbol" viewBox="0 0 260 260" role="img" aria-label="Círculos que representan encuentros y caminos">
+      <defs><radialGradient id="coreGlow"><stop stop-color="#c8c0a4"/><stop offset=".48" stop-color="#73988c"/><stop offset="1" stop-color="#29443f"/></radialGradient></defs>
+      <circle class="ring" cx="130" cy="130" r="104"/><circle class="ring" cx="130" cy="130" r="78" opacity=".55"/>
+      <g class="ring2"><ellipse cx="130" cy="130" rx="111" ry="47"/><ellipse cx="130" cy="130" rx="47" ry="111" transform="rotate(42 130 130)"/></g>
+      <circle class="core" cx="130" cy="130" r="23"/>
+      <circle class="dot" cx="25" cy="130" r="3.5"/><circle class="dot" cx="198" cy="61" r="3"/><circle class="dot" cx="151" cy="238" r="3"/>
+    </svg>
+    <p class="intro-kicker">UN ESPACIO PARA EL ENCUENTRO</p>
+    <h1>The Circular Pub</h1>
+    <p class="intro-copy">No es una red social ni un catálogo de personajes. Es un lugar para poner una idea en conversación y encontrarse con viajeros —personas, voces, obras y presencias de otros tiempos— que pueden abrir perspectivas inesperadas.</p>
+    <p class="intro-copy">Aquí la conversación es el centro. Los encuentros dejan memoria, pero no imponen un camino: cada diálogo puede descubrir el suyo.</p>
+    <div class="intro-actions"><button id="enterPub">Entrar al Pub</button><button id="skipIntro" class="tertiary">Ir directamente</button></div>
+    <p class="intro-foot">UNA CONVERSACIÓN PUEDE ABRIR MUCHOS CAMINOS</p>
+  </div>
+</div>
 <header class="welcome">
   <p class="eyebrow">UN ESPACIO PARA EL ENCUENTRO</p>
   <h1>The Circular Pub</h1>
@@ -57,11 +122,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <input id="email" type="email" autocomplete="email" placeholder="Tu correo electrónico">
 <input id="password" type="password" autocomplete="current-password" placeholder="Contraseña">
 <div class="row"><button id="signup">Crear cuenta</button><button id="login" class="secondary">Iniciar sesión</button></div>
-<button id="logout" class="secondary hidden">Cerrar sesión</button>
+
 <p class="small">Tu correo y contraseña se utilizan únicamente para acceder a tu cuenta.</p>
 </section>
 <section class="panel hidden" id="workspace">
-<div class="row session-top"><div><strong>Tu encuentro</strong><div class="small" id="sessionid">Todavía no iniciado</div></div><button id="newsession" class="secondary">Comenzar un encuentro</button></div>
+<div class="row session-top"><div><strong>Tu encuentro</strong><div class="small" id="sessionid">Todavía no iniciado</div></div><div class="row" style="flex:0 0 auto"><button id="newsession" class="secondary">Comenzar un encuentro</button><button id="logout" class="tertiary hidden">Salir</button></div></div>
 <div class="row nav"><button id="showChat">Conversación</button><button id="showLibrary" class="secondary">Biblioteca</button></div>
 <div id="conversationView">
   <div id="chat"></div>
@@ -75,7 +140,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   <div id="journeyDetail"></div>
 </div>
 </section>
-<section class="panel"><strong>Estado</strong><p class="status" id="status">Esperando inicio de sesión.</p></section>
+<section class="panel" id="statusPanel"><strong>Estado</strong><p class="status" id="status">Esperando inicio de sesión.</p></section>
 <script type="module">
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const supabase=createClient("https://omeouaazswhsvdhaltqq.supabase.co","eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9tZW91YWF6c3doc3ZkaGFsdHFxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MDUwMjcsImV4cCI6MjExMjI4MTAyN30.r7YVeNUpWWzaOHbFlcLpD-z8zMet-MhKndF3dp9O48w");
@@ -95,7 +160,7 @@ async function describeFunctionError(error){
   }
   return error?.message||"Error desconocido";
 }
-function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("logout").classList.toggle("hidden",!user);$("signup").disabled=!!user;$("login").disabled=!!user;if(user)status("Ya estás dentro. Tu espacio está listo.")}
+function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("auth").classList.toggle("hidden",!!user);$("logout").classList.toggle("hidden",!user);$("statusPanel").classList.toggle("hidden",!!user);if(user)status("Tu espacio está listo.");}
 function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?"Vos":(speaker||"Anfitrión");el.textContent=label+"\n"+content;$("chat").append(el)}
 
 function addAssistantMessage(message){
@@ -319,7 +384,12 @@ $("showLibrary").onclick=()=>{showWorkspaceView("library");loadLibrarySessions()
 $("librarySessions").onclick=loadLibrarySessions;
 $("libraryTravelers").onclick=loadLibraryTravelers;
 $("send").onclick=async()=>{const content=$("message").value.trim();if(!sessionId){status("Primero comenzá un encuentro.");return}if(!content){status("Escribí un mensaje.");return}const button=$("send");button.disabled=true;status("Procesando…");try{const {data,error}=await supabase.functions.invoke("conversation-api",{body:{session_id:sessionId,content,idempotency_key:crypto.randomUUID()}});if(error){status("La solicitud falló: "+await describeFunctionError(error));return}if(data.user_message)addMessage("user",data.user_message.content);if(data.assistant_message)addAssistantMessage(data.assistant_message);$("message").value="";status("La conversación continúa.");}catch(e){status("Error: "+e.message)}finally{button.disabled=false}};
+function closeIntro(){const screen=$("introScreen");if(screen){screen.classList.add("leaving");localStorage.setItem("circular-pub-intro-seen","1");setTimeout(()=>screen.remove(),900)}}
+$("enterPub").onclick=closeIntro;
+$("skipIntro").onclick=closeIntro;
+if(localStorage.getItem("circular-pub-intro-seen")==="1")$("introScreen").remove();
 supabase.auth.onAuthStateChange((_event,session)=>showAuth(session?.user??null));
 await refresh();
+
 </script>
 </body></html>
