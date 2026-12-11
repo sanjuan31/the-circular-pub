@@ -137,19 +137,19 @@ body{padding:14px 12px calc(28px + env(safe-area-inset-bottom))}
       <circle class="core" cx="130" cy="130" r="23"/>
       <circle class="dot" cx="25" cy="130" r="3.5"/><circle class="dot" cx="198" cy="61" r="3"/><circle class="dot" cx="151" cy="238" r="3"/>
     </svg>
-    <p class="intro-kicker">UN ESPACIO PARA EL ENCUENTRO</p>
+    <p class="intro-kicker" data-i18n="intro_kicker">UN ESPACIO PARA EL ENCUENTRO</p>
     <h1>The Circular Pub</h1>
-    <p class="intro-copy">No es una red social ni un catálogo de personajes. Es un lugar para poner una idea en conversación y encontrarse con viajeros —personas, voces, obras y presencias de otros tiempos— que pueden abrir perspectivas inesperadas.</p>
-    <p class="intro-copy">Aquí la conversación es el centro. Los encuentros dejan memoria, pero no imponen un camino: cada diálogo puede descubrir el suyo.</p>
-    <div class="intro-actions"><button id="enterPub">Entrar al Pub</button></div>
-    <p class="intro-foot">UNA CONVERSACIÓN PUEDE ABRIR MUCHOS CAMINOS</p>
+    <p class="intro-copy" data-i18n="intro_copy_1">No es una red social ni un catálogo de personajes. Es un lugar para poner una idea en conversación y encontrarse con viajeros —personas, voces, obras y presencias de otros tiempos— que pueden abrir perspectivas inesperadas.</p>
+    <p class="intro-copy" data-i18n="intro_copy_2">Aquí la conversación es el centro. Los encuentros dejan memoria, pero no imponen un camino: cada diálogo puede descubrir el suyo.</p>
+    <div class="intro-actions"><button id="enterPub" data-i18n="enter_pub">Entrar al Pub</button></div>
+    <p class="intro-foot" data-i18n="intro_foot">UNA CONVERSACIÓN PUEDE ABRIR MUCHOS CAMINOS</p>
   </div>
 </div>
 <header class="welcome">
-  <p class="eyebrow">UN ESPACIO PARA EL ENCUENTRO</p>
+  <p class="eyebrow" data-i18n="intro_kicker">UN ESPACIO PARA EL ENCUENTRO</p>
   <h1>The Circular Pub</h1>
-  <p class="intro">Hay ideas, obras y presencias que siguen hablando mucho después de su tiempo. El Pub es un lugar para encontrarse con ellas, conversar y dejar que una conversación abra caminos inesperados.</p>
-  <p class="welcome-note">No hay un catálogo cerrado de viajeros ni un recorrido predeterminado. Cada encuentro encuentra su propio rumbo.</p>
+  <p class="intro" data-i18n="welcome_intro">Hay ideas, obras y presencias que siguen hablando mucho después de su tiempo. El Pub es un lugar para encontrarse con ellas, conversar y dejar que una conversación abra caminos inesperados.</p>
+  <p class="welcome-note" data-i18n="welcome_note">No hay un catálogo cerrado de viajeros ni un recorrido predeterminado. Cada encuentro encuentra su propio rumbo.</p>
   <svg class="welcome-art" viewBox="0 0 400 400" aria-hidden="true">
     <defs><radialGradient id="welcomeGlow"><stop stop-color="#9ab9a5" stop-opacity=".75"/><stop offset=".5" stop-color="#526e65" stop-opacity=".2"/><stop offset="1" stop-color="#526e65" stop-opacity="0"/></radialGradient></defs>
     <circle cx="200" cy="200" r="142" fill="url(#welcomeGlow)"/>
@@ -160,23 +160,23 @@ body{padding:14px 12px calc(28px + env(safe-area-inset-bottom))}
   </svg>
 </header>
 <section class="panel" id="auth">
-<h2>Entrar al Pub</h2>
-<p class="section-intro">Tu cuenta conserva tus encuentros y la memoria de tus conversaciones.</p>
-<input id="email" type="email" autocomplete="email" placeholder="Tu correo electrónico">
-<input id="password" type="password" autocomplete="current-password" placeholder="Contraseña">
-<div class="row"><button id="signup">Crear cuenta</button><button id="login" class="secondary">Iniciar sesión</button></div>
+<h2 data-i18n="auth_title">Entrar al Pub</h2>
+<p class="section-intro" data-i18n="auth_intro">Tu cuenta conserva tus encuentros y la memoria de tus conversaciones.</p>
+<input id="email" type="email" autocomplete="email" placeholder="Tu correo electrónico" data-i18n-placeholder="email_placeholder">
+<input id="password" type="password" autocomplete="current-password" placeholder="Contraseña" data-i18n-placeholder="password_placeholder">
+<div class="row"><button id="signup" data-i18n="signup">Crear cuenta</button><button id="login" class="secondary" data-i18n="login">Iniciar sesión</button></div>
 
-<p class="small">Tu correo y contraseña se utilizan únicamente para acceder a tu cuenta.</p>
+<p class="small" data-i18n="auth_note">Tu correo y contraseña se utilizan únicamente para acceder a tu cuenta.</p>
 </section>
 <section class="panel hidden" id="workspace">
-<div class="row session-top"><div><strong>Tu encuentro</strong><div class="small" id="sessionid">Todavía no iniciado</div></div><div class="row" style="flex:0 0 auto"><button id="newsession" class="secondary">Comenzar un encuentro</button><button id="logout" class="tertiary hidden">Salir</button></div></div>
-<div class="row nav"><button id="showChat">Conversación</button><button id="showLibrary" class="secondary">Biblioteca</button></div>
+<div class="row session-top"><div><strong data-i18n="session_title">Tu encuentro</strong><div class="small" id="sessionid" data-i18n="session_not_started">Todavía no iniciado</div></div><div class="row" style="flex:0 0 auto"><button id="newsession" class="secondary" data-i18n="start_encounter">Comenzar un encuentro</button><button id="logout" class="tertiary hidden" data-i18n="logout">Salir</button></div></div>
+<div class="row nav"><button id="showChat" data-i18n="conversation">Conversación</button><button id="showLibrary" class="secondary" data-i18n="library">Biblioteca</button></div>
 <div id="conversationView">
   <div id="chat"></div>
-  <textarea id="message" aria-label="Tu mensaje" placeholder="¿Qué te gustaría poner en conversación?" maxlength="20000"></textarea>
-  <button id="send" type="button">Enviar mensaje</button>
-  <p class="small" id="sendStatus" role="status" aria-live="polite">La conversación puede tardar unos instantes en responder.</p>
-  <footer class="support-pub"><p>Si este espacio te acompaña, ayudá a mantener abierto el Pub.</p><a href="https://www.patreon.com/Ramirogoicoechea" target="_blank" rel="noopener noreferrer">Donar en Patreon</a></footer>
+  <textarea id="message" aria-label="Tu mensaje" data-i18n-aria-label="message_placeholder" placeholder="¿Qué te gustaría poner en conversación?" data-i18n-placeholder="message_placeholder" maxlength="20000"></textarea>
+  <button id="send" type="button" data-i18n="send">Enviar mensaje</button>
+  <p class="small" id="sendStatus" role="status" aria-live="polite" data-i18n="send_help">La conversación puede tardar unos instantes en responder.</p>
+  <footer class="support-pub"><p data-i18n="support_copy">Si este espacio te acompaña, ayudá a mantener abierto el Pub.</p><a href="https://www.patreon.com/Ramirogoicoechea" target="_blank" rel="noopener noreferrer" data-i18n="donate">Donar en Patreon</a></footer>
 </div>
 <div id="libraryView" class="hidden">
   <div class="row"><button id="librarySessions">Encuentros</button><button id="libraryTravelers" class="secondary">Viajeros encontrados</button></div>
@@ -184,10 +184,34 @@ body{padding:14px 12px calc(28px + env(safe-area-inset-bottom))}
   <div id="journeyDetail"></div>
 </div>
 </section>
-<section class="panel" id="statusPanel"><strong>Estado</strong><p class="status" id="status">Esperando inicio de sesión.</p></section>
+<section class="panel" id="statusPanel"><strong data-i18n="status_label">Estado</strong><p class="status" id="status">Esperando inicio de sesión.</p></section>
 <script type="module">
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const supabase=createClient("https://omeouaazswhsvdhaltqq.supabase.co","eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9tZW91YWF6c3doc3ZkaGFsdHFxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MDUwMjcsImV4cCI6MjExMjI4MTAyN30.r7YVeNUpWWzaOHbFlcLpD-z8zMet-MhKndF3dp9O48w");
+
+const UI_SOURCE={"intro_kicker":"UN ESPACIO PARA EL ENCUENTRO","intro_copy_1":"No es una red social ni un catálogo de personajes. Es un lugar para poner una idea en conversación y encontrarse con viajeros —personas, voces, obras y presencias de otros tiempos— que pueden abrir perspectivas inesperadas.","intro_copy_2":"Aquí la conversación es el centro. Los encuentros dejan memoria, pero no imponen un camino: cada diálogo puede descubrir el suyo.","intro_foot":"UNA CONVERSACIÓN PUEDE ABRIR MUCHOS CAMINOS","enter_pub":"Entrar al Pub","welcome_intro":"Hay ideas, obras y presencias que siguen hablando mucho después de su tiempo. El Pub es un lugar para encontrarse con ellas, conversar y dejar que una conversación abra caminos inesperados.","welcome_note":"No hay un catálogo cerrado de viajeros ni un recorrido predeterminado. Cada encuentro encuentra su propio rumbo.","auth_title":"Entrar al Pub","auth_intro":"Tu cuenta conserva tus encuentros y la memoria de tus conversaciones.","email_placeholder":"Tu correo electrónico","password_placeholder":"Contraseña","signup":"Crear cuenta","login":"Iniciar sesión","auth_note":"Tu correo y contraseña se utilizan únicamente para acceder a tu cuenta.","session_title":"Tu encuentro","session_not_started":"Todavía no iniciado","start_encounter":"Comenzar un encuentro","new_encounter":"Nuevo encuentro","logout":"Salir","conversation":"Conversación","library":"Biblioteca","message_placeholder":"¿Qué te gustaría poner en conversación?","send":"Enviar mensaje","send_wait":"Esperando respuesta…","send_help":"La conversación puede tardar unos instantes en responder.","support_copy":"Si este espacio te acompaña, ayudá a mantener abierto el Pub.","donate":"Donar en Patreon","status_label":"Estado","status_ready":"Tu espacio está listo.","status_welcome":"Bienvenido. Cuando quieras, comenzá un encuentro.","status_resumed":"Tu encuentro anterior está listo para continuar.","status_restore_failed":"Sesión autenticada, pero no se pudo recuperar la conversación.","status_history_failed":"Sesión recuperada, pero no se pudo cargar el historial.","status_session_error":"No se pudo recuperar la sesión","status_session_loading":"Buscando tu sesión activa…","status_session_empty":"Todavía no iniciado","status_session_active":"Encuentro en curso","status_logout":"Sesión cerrada.","status_no_session":"Todavía no creada","status_start_first":t("status_start_first"),"status_write_first":t("status_write_first"),"status_sending":t("status_sending"),"status_continue":t("status_continue"),"status_processing":t("status_processing"),"status_pending":t("status_pending"),"status_request_failed":t("status_request_failed"),"status_send_failed":"No se pudo enviar:","status_send_error":"Error al enviar:","status_account_fields":t("status_account_fields"),"status_account_created":t("status_account_created"),"status_email_confirm":t("status_email_confirm"),"status_account_error":"No se pudo crear la cuenta:","status_login_error":"No se pudo iniciar sesión:","status_session_create_error":"No se pudo crear la sesión:","status_started":"El encuentro comenzó. La conversación está abierta.","status_unexpected":"Error inesperado","date_unavailable":"Fecha no disponible","loading_encounters":"Cargando encuentros…","your_encounters":"Tus encuentros","no_encounters":"Todavía no hay encuentros guardados.","open_journey":"Abrir recorrido","load_encounters_error":"No se pudieron cargar los encuentros:","loading_travelers":"Buscando viajeros encontrados…","travelers_found":"Viajeros que encontraste","no_travelers":"Todavía no hay viajeros registrados en tus encuentros.","encounter_count":"Encuentros:","view_encounters":"Ver encuentros","open_encounter":"Abrir encuentro","load_travelers_error":"No se pudieron cargar los viajeros:","resume_encounter":"Retomar este encuentro","journey_title":"Encuentro","thread_memory":"Hilo y memoria","current_thread":"Hilo actual:","open_questions":"Preguntas abiertas","encounter_travelers":"Viajeros del encuentro","connections":"Conexiones","one_traveler":"Un viajero","another_traveler":"otro viajero","conceptual_paths":"Caminos conceptuales","milestones":"Hitos del recorrido","transcript":"Conversación","transcript_limit":"Se muestran los últimos 100 mensajes de este encuentro.","open_journey_error":"No se pudo abrir el recorrido:","loading_journey":"Recuperando el recorrido…","user_label":"Vos","host_label":"Anfitrión","traveler_label":"Viajero"};
+let UI_TRANSLATIONS={...UI_SOURCE};
+let currentLocale="es";
+let sendingMessage=false;
+function detectedLocale(){
+ const raw=(navigator.languages&&navigator.languages[0])||navigator.language||"es";
+ try{const loc=new Intl.Locale(raw);let value=loc.language;if(loc.script)value+="-"+loc.script;else if(loc.language==="zh")value+=(/^(TW|HK|MO)$/i.test(loc.region||"")?"-Hant":"-Hans");return value}catch{return String(raw).split("-")[0].toLowerCase()||"es"}
+}
+function t(key){return UI_TRANSLATIONS[key]||UI_SOURCE[key]||key}
+function applyTranslations(translations,locale){
+ UI_TRANSLATIONS={...UI_SOURCE,...translations};currentLocale=locale||currentLocale;
+ document.documentElement.lang=currentLocale;document.documentElement.dir=/^(ar|fa|he|ur)(-|$)/i.test(currentLocale)?"rtl":"ltr";
+ document.querySelectorAll("[data-i18n]").forEach(el=>{const key=el.getAttribute("data-i18n");el.textContent=t(key)});
+ document.querySelectorAll("[data-i18n-placeholder]").forEach(el=>{const key=el.getAttribute("data-i18n-placeholder");el.setAttribute("placeholder",t(key))});
+ document.querySelectorAll("[data-i18n-aria-label]").forEach(el=>{const key=el.getAttribute("data-i18n-aria-label");el.setAttribute("aria-label",t(key))});
+ if($("send")&&!sendingMessage)$("send").textContent=t("send");
+}
+async function loadInterfaceLanguage(){
+ const locale=detectedLocale();if(locale==="es"){currentLocale=locale;document.documentElement.lang=locale;return}
+ try{const {data,error}=await supabase.functions.invoke("interface-i18n",{body:{locale}});if(error)throw error;if(data?.translations&&data?.locale)applyTranslations(data.translations,data.locale)}
+ catch(error){console.warn("Interface translation unavailable; using Spanish fallback.",error?.message||error);document.documentElement.lang=locale}
+}
+
 const $=id=>document.getElementById(id);
 let sessionId=null;
 function status(s){$("status").textContent=s}
@@ -204,8 +228,8 @@ async function describeFunctionError(error){
   }
   return error?.message||"Error desconocido";
 }
-function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("auth").classList.toggle("hidden",!!user);$("logout").classList.toggle("hidden",!user);$("statusPanel").classList.toggle("hidden",!!user);if(user)status("Tu espacio está listo.");}
-function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?"Vos":(speaker||"Anfitrión");el.textContent=label+"\n"+content;$("chat").append(el);return el}
+function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("auth").classList.toggle("hidden",!!user);$("logout").classList.toggle("hidden",!user);$("statusPanel").classList.toggle("hidden",!!user);if(user)status(t("status_ready"));}
+function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?t("user_label"):(speaker||t("host_label"));el.textContent=label+"\n"+content;$("chat").append(el);return el}
 
 function trimConversationWindow(){
   const chat=$("chat");
@@ -252,9 +276,9 @@ function node(tag,className,text){
   return el;
 }
 function formatDate(value){
-  if(!value)return "Fecha no disponible";
+  if(!value)return t("date_unavailable");
   const date=new Date(value);
-  return Number.isNaN(date.getTime())?"Fecha no disponible":date.toLocaleString("es-UY",{dateStyle:"medium",timeStyle:"short"});
+  return Number.isNaN(date.getTime())?"Fecha no disponible":date.toLocaleString(currentLocale,{dateStyle:"medium",timeStyle:"short"});
 }
 function addLibraryButton(parent,label,onClick){
   const button=node("button","secondary",label);
@@ -275,48 +299,48 @@ function showWorkspaceView(which){
 }
 async function loadLibrarySessions(){
   const content=$("libraryContent");
-  content.replaceChildren(node("p","small","Cargando encuentros…"));
+  content.replaceChildren(node("p","small",t("loading_encounters")));
   $("journeyDetail").replaceChildren();
   try{
     const result=await sessionApi("list_sessions",{limit:30});
-    content.replaceChildren(node("h3","library-heading","Tus encuentros"));
-    if(!result.sessions?.length){content.append(node("div","library-empty","Todavía no hay encuentros guardados."));return}
+    content.replaceChildren(node("h3","library-heading",t("your_encounters")));
+    if(!result.sessions?.length){content.append(node("div","library-empty",t("no_encounters")));return}
     const list=node("div","library-list");
     for(const session of result.sessions){
       const card=node("article","library-card");
       const title=session.title||"Encuentro sin título";
       card.append(node("h3","",title));
       card.append(node("p","",formatDate(session.updated_at)+" · "+session.status+" · memoria v"+(session.memory_version??0)));
-      addLibraryButton(card,"Abrir recorrido",()=>openJourney(session.id));
+      addLibraryButton(card,t("open_journey"),()=>openJourney(session.id));
       list.append(card);
     }
     content.append(list);
     if(result.has_more)content.append(node("p","small","Mostrando los 30 encuentros más recientes."));
   }catch(error){
-    content.replaceChildren(node("div","library-empty","No se pudieron cargar los encuentros: "+(error.message||"Error")));
+    content.replaceChildren(node("div","library-empty",t("load_encounters_error")+" "+(error.message||"Error")));
   }
 }
 async function loadLibraryTravelers(){
   const content=$("libraryContent");
-  content.replaceChildren(node("p","small","Buscando viajeros encontrados…"));
+  content.replaceChildren(node("p","small",t("loading_travelers")));
   $("journeyDetail").replaceChildren();
   try{
     const result=await sessionApi("list_encountered_travelers");
-    content.replaceChildren(node("h3","library-heading","Viajeros que encontraste"));
-    if(!result.travelers?.length){content.append(node("div","library-empty","Todavía no hay viajeros registrados en tus encuentros."));return}
+    content.replaceChildren(node("h3","library-heading",t("travelers_found")));
+    if(!result.travelers?.length){content.append(node("div","library-empty",t("no_travelers")));return}
     const list=node("div","library-list");
     for(const item of result.travelers){
       const card=node("article","library-card");
       card.append(node("h3","",item.traveler?.canonical_name||"Viajero"));
       card.append(node("p","",item.traveler?.disambiguation||item.traveler?.traveler_type||""));
-      card.append(node("p","",item.appearances.length+" encuentro(s)"));
-      addLibraryButton(card,"Ver encuentros",()=>{
+      card.append(node("p","",t("encounter_count")+" "+item.appearances.length));
+      addLibraryButton(card,t("view_encounters"),()=>{
         card.querySelector(".appearances")?.remove();
         const details=node("div","appearances");
         for(const appearance of item.appearances){
           const line=node("p","",formatDate(appearance.introduced_at)+" · "+appearance.status);
           details.append(line);
-          addLibraryButton(details,"Abrir encuentro",()=>openJourney(appearance.session_id));
+          addLibraryButton(details,t("open_encounter"),()=>openJourney(appearance.session_id));
         }
         card.append(details);
       });
@@ -325,23 +349,23 @@ async function loadLibraryTravelers(){
     content.append(list);
     if(result.has_more)content.append(node("p","small","La lista alcanzó el límite de consulta; se mostrarán más encuentros en una próxima ampliación."));
   }catch(error){
-    content.replaceChildren(node("div","library-empty","No se pudieron cargar los viajeros: "+(error.message||"Error")));
+    content.replaceChildren(node("div","library-empty",t("load_travelers_error")+" "+(error.message||"Error")));
   }
 }
 function renderTranscriptMessage(container,message){
   const segments=message?.metadata?.dialogue_segments;
   if(message.role!=="user"&&Array.isArray(segments)&&segments.length){
     for(const segment of segments){
-      if(typeof segment?.content==="string"&&segment.content.trim())container.append(node("div","msg assistant",(segment.canonical_name||"Viajero")+"\n"+segment.content));
+      if(typeof segment?.content==="string"&&segment.content.trim())container.append(node("div","msg assistant",(segment.canonical_name||t("traveler_label"))+"\n"+segment.content));
     }
     return;
   }
-  const speaker=message.role==="user"?"Vos":(message.traveler?.canonical_name||(message.role==="host"?"Anfitrión":"Viajero"));
+  const speaker=message.role==="user"?"Vos":(message.traveler?.canonical_name||(message.role==="host"?t("host_label"):t("traveler_label")));
   container.append(node("div","msg "+(message.role==="user"?"user":"assistant"),speaker+"\n"+(message.content||"")));
 }
 async function openJourney(id){
   const detail=$("journeyDetail");
-  detail.replaceChildren(node("p","small","Recuperando el recorrido…"));
+  detail.replaceChildren(node("p","small",t("loading_journey")));
   try{
     const [journey,history]=await Promise.all([
       sessionApi("get_session_journey",{session_id:id}),
@@ -349,9 +373,9 @@ async function openJourney(id){
     ]);
     detail.replaceChildren();
     const session=journey.session;
-    const title=node("h3","library-heading",session.title||"Encuentro");
+    const title=node("h3","library-heading",session.title||t("journey_title"));
     detail.append(title,node("p","small",formatDate(session.started_at)+" · "+session.status+" · "+(history.messages?.length||0)+" mensajes"));
-    const resume=node("button","", "Retomar este encuentro");
+    const resume=node("button","",t("resume_encounter"));
     resume.onclick=()=>{
       sessionId=session.id;
       $("sessionid").textContent=session.id;
@@ -361,24 +385,24 @@ async function openJourney(id){
         else addAssistantMessage(message);
       }
       showWorkspaceView("conversation");
-      status("Encuentro recuperado desde la Biblioteca. Podés continuar.");
+      status(t("status_recovered"));
     };
     detail.append(resume);
     if(journey.memory_snapshot){
       const box=node("section","library-section");
-      box.append(node("h3","","Hilo y memoria"));
+      box.append(node("h3","",t("thread_memory")));
       box.append(node("p","",journey.memory_snapshot.summary||""));
-      if(journey.memory_snapshot.current_thread)box.append(node("p","", "Hilo actual: "+journey.memory_snapshot.current_thread));
+      if(journey.memory_snapshot.current_thread)box.append(node("p","", t("current_thread")+" "+journey.memory_snapshot.current_thread));
       const questions=journey.memory_snapshot.open_questions||[];
       if(questions.length){
-        box.append(node("h3","","Preguntas abiertas"));
+        box.append(node("h3","",t("open_questions")));
         for(const question of questions)box.append(node("p","", "• "+question));
       }
       detail.append(box);
     }
     if(journey.travelers?.length){
       const box=node("section","library-section");
-      box.append(node("h3","","Viajeros del encuentro"));
+      box.append(node("h3","",t("encounter_travelers")));
       for(const item of journey.travelers){
         const name=item.traveler?.canonical_name||"Viajero";
         const chip=node("span","library-chip",name+" · "+item.status);
@@ -389,10 +413,10 @@ async function openJourney(id){
     }
     if(journey.connections?.length){
       const box=node("section","library-section");
-      box.append(node("h3","","Conexiones"));
+      box.append(node("h3","",t("connections")));
       for(const connection of journey.connections){
-        const from=connection.from_traveler?.canonical_name||"Un viajero";
-        const to=connection.to_traveler?.canonical_name||"otro viajero";
+        const from=connection.from_traveler?.canonical_name||t("one_traveler");
+        const to=connection.to_traveler?.canonical_name||t("another_traveler");
         box.append(node("p","",from+" → "+to));
         box.append(node("p","small",connection.connection_type+" · "+connection.explanation));
       }
@@ -400,7 +424,7 @@ async function openJourney(id){
     }
     if(journey.concept_threads?.length){
       const box=node("section","library-section");
-      box.append(node("h3","","Caminos conceptuales"));
+      box.append(node("h3","",t("conceptual_paths")));
       for(const thread of journey.concept_threads){
         box.append(node("p","",thread.label+" · "+thread.status));
         if(thread.description)box.append(node("p","small",thread.description));
@@ -409,47 +433,47 @@ async function openJourney(id){
     }
     if(journey.events?.length){
       const box=node("section","library-section");
-      box.append(node("h3","","Hitos del recorrido"));
+      box.append(node("h3","",t("milestones")));
       for(const event of journey.events){
         box.append(node("p","",formatDate(event.created_at)+" · "+event.event_type.replaceAll("_"," ")));
       }
       detail.append(box);
     }
     const transcript=node("section","library-section");
-    transcript.append(node("h3","","Conversación"));
+    transcript.append(node("h3","",t("transcript")));
     const messages=node("div","library-transcript");
     for(const message of history.messages||[])renderTranscriptMessage(messages,message);
     transcript.append(messages);
-    if(history.has_more)transcript.append(node("p","small","Se muestran los últimos 100 mensajes de este encuentro."));
+    if(history.has_more)transcript.append(node("p","small",t("transcript_limit")));
     detail.append(transcript);
   }catch(error){
-    detail.replaceChildren(node("div","library-empty","No se pudo abrir el recorrido: "+(error.message||"Error")));
+    detail.replaceChildren(node("div","library-empty",t("open_journey_error")+" "+(error.message||"Error")));
   }
 }
 async function restoreLatestSession(user){
-  sessionId=null; $("chat").replaceChildren(); $("sessionid").textContent="Buscando tu sesión activa…";
+  sessionId=null; $("chat").replaceChildren(); $("sessionid").textContent=t("status_session_loading");
   const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"get_latest_active_session"}});
-  if(error){$("sessionid").textContent="No se pudo recuperar la sesión";status("Sesión autenticada, pero no se pudo recuperar la conversación.");return}
-  if(!data?.session){$("sessionid").textContent="Todavía no iniciado";$("newsession").textContent="Comenzar un encuentro";status("Bienvenido. Cuando quieras, comenzá un encuentro.");return}
+  if(error){$("sessionid").textContent=t("status_session_error");status(t("status_restore_failed"));return}
+  if(!data?.session){$("sessionid").textContent=t("status_session_empty");$("newsession").textContent="Comenzar un encuentro";status(t("status_welcome"));return}
   sessionId=data.session.id; $("sessionid").textContent=sessionId;
   const {data:history,error:historyError}=await supabase.functions.invoke("session-api",{body:{action:"list_messages",session_id:sessionId,limit:100}});
-  if(historyError){status("Sesión recuperada, pero no se pudo cargar el historial.");return}
+  if(historyError){status(t("status_history_failed"));return}
   for(const message of (history?.messages??[])){
     if(message.role==="user") addMessage("user",message.content);
     else addAssistantMessage(message);
   }
   trimConversationWindow();
-  $("newsession").textContent="Nuevo encuentro";status("Tu encuentro anterior está listo para continuar.");
+  $("newsession").textContent=t("new_encounter");status(t("status_resumed"));
 }
 async function refresh(){
   const {data:{session}}=await supabase.auth.getSession();
   showAuth(session?.user??null);
   if(session?.user) await restoreLatestSession(session.user);
 }
-$("signup").onclick=async()=>{const email=$("email").value.trim(),password=$("password").value;if(!email||password.length<8){status("Ingresá un correo y una contraseña de al menos 8 caracteres.");return}const {data,error}=await supabase.auth.signUp({email,password});if(error){status("No se pudo crear la cuenta: "+error.message);return}status(data.session?"Cuenta creada e iniciada.":"Cuenta creada. Revisá tu correo para confirmar la dirección y luego iniciá sesión.");await refresh()};
-$("login").onclick=async()=>{const {data,error}=await supabase.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){status("No se pudo iniciar sesión: "+error.message);return}showAuth(data.user);await restoreLatestSession(data.user)};
-$("logout").onclick=async()=>{await supabase.auth.signOut();sessionId=null;$("sessionid").textContent="Todavía no creada";$("chat").replaceChildren();await refresh();status("Sesión cerrada.")};
-$("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Nuevo encuentro"}});if(error){status("No se pudo crear la sesión: "+error.message);return}sessionId=data.session.id;$("sessionid").textContent="Encuentro en curso";$("newsession").textContent="Nuevo encuentro";$("chat").replaceChildren();status("El encuentro comenzó. La conversación está abierta.")};
+$("signup").onclick=async()=>{const email=$("email").value.trim(),password=$("password").value;if(!email||password.length<8){status("Ingresá un correo y una contraseña de al menos 8 caracteres.");return}const {data,error}=await supabase.auth.signUp({email,password});if(error){status(t("status_account_error")+" "+error.message);return}status(data.session?"Cuenta creada e iniciada.":"Cuenta creada. Revisá tu correo para confirmar la dirección y luego iniciá sesión.");await refresh()};
+$("login").onclick=async()=>{const {data,error}=await supabase.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){status(t("status_login_error")+" "+error.message);return}showAuth(data.user);await restoreLatestSession(data.user)};
+$("logout").onclick=async()=>{await supabase.auth.signOut();sessionId=null;$("sessionid").textContent=t("status_no_session");$("chat").replaceChildren();await refresh();status(t("status_logout"))};
+$("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Nuevo encuentro"}});if(error){status(t("status_session_create_error")+" "+error.message);return}sessionId=data.session.id;$("sessionid").textContent=t("status_session_active");$("newsession").textContent="Nuevo encuentro";$("chat").replaceChildren();status(t("status_started"))};
 $("showChat").onclick=()=>showWorkspaceView("conversation");
 $("showLibrary").onclick=()=>{showWorkspaceView("library");loadLibrarySessions()};
 $("librarySessions").onclick=loadLibrarySessions;
@@ -459,7 +483,7 @@ function setSendingState(sending,message){
   sendingMessage=sending;
   $("send").disabled=sending;
   $("message").disabled=sending;
-  $("send").textContent=sending?"Esperando respuesta…":"Enviar mensaje";
+  $("send").textContent=sending?t("send_wait"):t("send");
   $("sendStatus").textContent=message;
   $("sendStatus").style.color=sending?"#c8b58e":"";
 }
@@ -476,7 +500,7 @@ $("send").onclick=async()=>{
     });
     if(error){
       const detail=await describeFunctionError(error);
-      $("sendStatus").textContent="No se pudo enviar: "+detail;
+      $("sendStatus").textContent=t("status_send_failed")+" "+detail;
       status("La solicitud no se completó.");
       return;
     }
@@ -496,7 +520,7 @@ $("send").onclick=async()=>{
       $("sendStatus").textContent="El mensaje fue recibido, pero todavía no llegó una respuesta. Revisá el estado antes de reenviarlo.";
     }
   }catch(e){
-    $("sendStatus").textContent="Error al enviar: "+(e?.message||"Error inesperado");
+    $("sendStatus").textContent=t("status_send_error")+" "+(e?.message||t("status_unexpected"));
   }finally{
     setSendingState(false,$("sendStatus").textContent);
   }
@@ -504,6 +528,7 @@ $("send").onclick=async()=>{
 function closeIntro(){const screen=$("introScreen");if(screen){screen.classList.add("leaving");setTimeout(()=>screen.remove(),900)}}
 $("enterPub").onclick=closeIntro;
 supabase.auth.onAuthStateChange((_event,session)=>showAuth(session?.user??null));
+loadInterfaceLanguage();
 await refresh();
 
 </script>
