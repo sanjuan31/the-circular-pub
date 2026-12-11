@@ -524,73 +524,102 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
     }
 
     let travelerId: string | null = null;
-    if (decision.participant_role === "traveler" && decision.traveler) {
-      const normalizedSlug = slugify(decision.traveler.canonical_name);
-      const { data: existing } = await userDb.from("travelers")
-        .select("id, canonical_name")
-        .ilike("canonical_name", decision.traveler.canonical_name)
-        .limit(1).maybeSingle();
-
-      if (existing?.id) {
-        travelerId = existing.id;
-      } else {
-        const { data: inserted, error: insertError } = await admin.from("travelers").upsert({
-          slug: normalizedSlug,
-          canonical_name: decision.traveler.canonical_name,
-          traveler_type: normalizeTravelerType(decision.traveler.traveler_type),
-          disambiguation: decision.traveler.disambiguation,
-          time_context: decision.traveler.time_context,
-          knowledge_profile: {},
-          source_status: "unverified",
-          is_active: true,
-        }, { onConflict: "slug", ignoreDuplicates: true }).select("id").maybeSingle();
-        if (insertError) {
-          await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "traveler_registration_failed", p_retryable: true });
-          return json({ error: "Could not register the selected traveler" }, 503);
+    let persistedDialogue: Array<{ traveler_id: string; canonical_name: string; traveler_type: string; content: string; user_requested: boolean }> = [];
+    if (decision.participant_role === "traveler" && decision.dialogue?.length) {
+      const seenTravelerIds = new Set<string>();
+      for (const segment of decision.dialogue) {
+        const identity = segment.traveler;
+        const normalizedSlug = slugify(identity.canonical_name);
+        const { data: existing } = await userDb.from("travelers")
+          .select("id, canonical_name")
+          .ilike("canonical_name", identity.canonical_name)
+          .limit(1).maybeSingle();
+        let resolvedId: string | null = existing?.id ?? null;
+        if (!resolvedId) {
+          const { data: inserted, error: insertError } = await admin.from("travelers").upsert({
+            slug: normalizedSlug,
+            canonical_name: identity.canonical_name,
+            traveler_type: normalizeTravelerType(identity.traveler_type),
+            disambiguation: identity.disambiguation,
+            time_context: identity.time_context,
+            knowledge_profile: {},
+            source_status: "unverified",
+            is_active: true,
+          }, { onConflict: "slug", ignoreDuplicates: true }).select("id").maybeSingle();
+          if (insertError) {
+            await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "traveler_registration_failed", p_retryable: true });
+            return json({ error: "Could not register a selected traveler" }, 503);
+          }
+          resolvedId = inserted?.id ?? null;
+          if (!resolvedId) {
+            const { data: bySlug } = await userDb.from("travelers").select("id")
+              .eq("slug", normalizedSlug).maybeSingle();
+            resolvedId = bySlug?.id ?? null;
+          }
         }
-        travelerId = inserted?.id ?? null;
-        if (!travelerId) {
-          const { data: bySlug } = await userDb.from("travelers").select("id")
-            .eq("slug", normalizedSlug).maybeSingle();
-          travelerId = bySlug?.id ?? null;
+        if (!resolvedId) {
+          await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "traveler_resolution_failed", p_retryable: true });
+          return json({ error: "Could not resolve a selected traveler" }, 503);
         }
-      }
+        if (seenTravelerIds.has(resolvedId)) continue;
+        seenTravelerIds.add(resolvedId);
 
-      if (!travelerId) {
-        await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "traveler_resolution_failed", p_retryable: true });
-        return json({ error: "Could not resolve the selected traveler" }, 503);
-      }
-
-      const priorState = travelerState.find((item: any) => item.traveler_id === travelerId);
-      if (priorState?.status === "rejected") {
-        decision = {
-          participant_role: "host", traveler: null,
-          content: "No voy a insistir con ese viajero. Sigamos por otro camino.", transition: "none",
-        };
-        travelerId = null;
-      } else if (priorState?.status === "departed") {
-        decision = {
-          participant_role: "host", traveler: null,
-          content: "Ese viajero ya se despidió de este encuentro. Podemos continuar por otro camino.", transition: "none",
-        };
-        travelerId = null;
-      } else if (!priorState || priorState.status !== "present") {
-        const { error: presenceError } = await admin.from("session_travelers").upsert({
-          session_id: body.session_id,
-          traveler_id: travelerId,
-          status: "present",
-          arrival_reason: decision.traveler.arrival_reason,
-          source_message_ids: [userMessage.id],
-        }, { onConflict: "session_id,traveler_id" });
-        if (presenceError) {
-          await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "traveler_presence_failed", p_retryable: true });
-          return json({ error: "Could not update traveler presence" }, 503);
+        const priorState = travelerState.find((item: any) => item.traveler_id === resolvedId);
+        const explicitReturn = segment.user_requested === true;
+        if ((priorState?.status === "rejected" || priorState?.status === "departed") && !explicitReturn) {
+          // A traveler who left or was rejected cannot return on the model's initiative.
+          continue;
         }
-        await admin.from("session_events").insert({
-          session_id: body.session_id, event_type: "traveler_arrived",
-          payload: { traveler_id: travelerId, canonical_name: decision.traveler.canonical_name, arrival_reason: decision.traveler.arrival_reason },
-          source_message_id: userMessage.id,
+        if (!priorState || priorState.status !== "present") {
+          const returning = priorState?.status === "rejected" || priorState?.status === "departed";
+          const { error: presenceError } = await admin.from("session_travelers").upsert({
+            session_id: body.session_id,
+            traveler_id: resolvedId,
+            status: "present",
+            arrival_reason: identity.arrival_reason ?? (returning ? "Convocado nuevamente por el usuario." : null),
+            source_message_ids: [userMessage.id],
+            departed_at: null,
+          }, { onConflict: "session_id,traveler_id" });
+          if (presenceError) {
+            await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "traveler_presence_failed", p_retryable: true });
+            return json({ error: "Could not update traveler presence" }, 503);
+          }
+          await admin.from("session_events").insert({
+            session_id: body.session_id,
+            event_type: "traveler_arrived",
+            payload: {
+              traveler_id: resolvedId,
+              canonical_name: identity.canonical_name,
+              arrival_reason: identity.arrival_reason,
+              returning,
+              explicitly_summoned: explicitReturn,
+            },
+            source_message_id: userMessage.id,
+          });
+        }
+        segment.traveler_id = resolvedId;
+        persistedDialogue.push({
+          traveler_id: resolvedId,
+          canonical_name: identity.canonical_name,
+          traveler_type: normalizeTravelerType(identity.traveler_type),
+          content: segment.content,
+          user_requested: explicitReturn,
         });
+      }
+
+      if (persistedDialogue.length === 0) {
+        decision = {
+          participant_role: "host",
+          traveler: null,
+          dialogue: [],
+          content: "Los viajeros que mencionás ya se habían retirado de este encuentro. Puedo volver a convocarlos cuando me lo pidas expresamente.",
+          transition: "none",
+        };
+      } else {
+        const lead = persistedDialogue[0];
+        travelerId = lead.traveler_id;
+        decision.traveler = decision.dialogue!.find((part) => part.traveler_id === lead.traveler_id)?.traveler ?? decision.traveler;
+        decision.content = persistedDialogue.map((part) => part.canonical_name + ":\\n" + part.content).join("\\n\\n");
       }
     }
 
@@ -599,7 +628,12 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
       p_content: decision.content,
       p_role: decision.participant_role,
       p_traveler_id: travelerId,
-      p_metadata: { model: completion.model, finish_reason: completion.finishReason, structured_retry: retriedInvalidOutput },
+      p_metadata: {
+        model: completion.model,
+        finish_reason: completion.finishReason,
+        structured_retry: retriedInvalidOutput,
+        dialogue_segments: persistedDialogue,
+      },
     });
     if (completeError) {
       console.error("complete turn failed", completeError.code);
@@ -620,7 +654,8 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
     // Persist explicit departure/rejection as durable session state, not just prose.
     const currentPresent = travelerState.filter((item: any) => item.status === "present");
     const transitionTargetId = decision.participant_role === "traveler" ? travelerId :
-      (currentPresent.length ? currentPresent[currentPresent.length - 1].traveler_id : null);
+      (isUuid(latestAssistantMessage?.traveler_id) ? latestAssistantMessage.traveler_id :
+        (currentPresent.length ? currentPresent[currentPresent.length - 1].traveler_id : null));
     if (decision.transition !== "none" && transitionTargetId) {
       const nextStatus = decision.transition === "reject_current" ? "rejected" : "departed";
       const { data: transitioned, error: transitionError } = await admin.from("session_travelers")
