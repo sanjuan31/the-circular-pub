@@ -62,6 +62,168 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       return json({ session: data });
     }
 
+
+    if (action === "list_sessions") {
+      const requestedLimit = typeof body.limit === "number" ? Math.floor(body.limit) : 20;
+      const limit = Math.min(50, Math.max(1, requestedLimit));
+      if (body.before_updated_at !== undefined &&
+          (typeof body.before_updated_at !== "string" || !Number.isFinite(Date.parse(body.before_updated_at)))) {
+        return json({ error: "before_updated_at must be a valid date-time" }, 400);
+      }
+
+      let query = supabase.from("sessions")
+        .select("id, title, status, mode, started_at, updated_at, ended_at, memory_version")
+        .eq("user_id", userId)
+        .order("updated_at", { ascending: false })
+        .limit(limit);
+      if (typeof body.before_updated_at === "string") {
+        query = query.lt("updated_at", new Date(body.before_updated_at).toISOString());
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        console.error("list_sessions failed", error.code);
+        return json({ error: "Could not retrieve sessions" }, 500);
+      }
+      return json({
+        sessions: data ?? [],
+        has_more: (data ?? []).length === limit,
+        next_before_updated_at: data?.length ? data[data.length - 1].updated_at : null,
+      });
+    }
+
+    if (action === "get_session_journey") {
+      if (!isUuid(body.session_id)) return json({ error: "A valid session_id is required" }, 400);
+      const { data: session, error: sessionError } = await supabase.from("sessions")
+        .select("id, title, status, mode, started_at, updated_at, ended_at, memory_version")
+        .eq("id", body.session_id)
+        .maybeSingle();
+      if (sessionError) {
+        console.error("get_session_journey session failed", sessionError.code);
+        return json({ error: "Could not retrieve session journey" }, 500);
+      }
+      if (!session) return json({ error: "Session not found" }, 404);
+
+      const [travelerResult, eventResult, connectionResult, threadResult, snapshotResult] = await Promise.all([
+        supabase.from("session_travelers")
+          .select("traveler_id, status, arrival_reason, conversation_contribution, topics, introduced_at, departed_at")
+          .eq("session_id", body.session_id)
+          .order("introduced_at", { ascending: true })
+          .limit(100),
+        supabase.from("session_events")
+          .select("id, event_type, payload, source_message_id, created_at")
+          .eq("session_id", body.session_id)
+          .order("created_at", { ascending: true })
+          .limit(200),
+        supabase.from("traveler_connections")
+          .select("id, from_traveler_id, to_traveler_id, connection_type, explanation, initiated_by, source_message_ids, created_at")
+          .eq("session_id", body.session_id)
+          .order("created_at", { ascending: true })
+          .limit(200),
+        supabase.from("concept_threads")
+          .select("id, label, description, status, origin_message_id, last_relevant_message_id, created_at, updated_at")
+          .eq("session_id", body.session_id)
+          .order("created_at", { ascending: true })
+          .limit(100),
+        supabase.from("session_memory_snapshots")
+          .select("version, summary, current_thread, open_questions, active_travelers, recent_events, source_message_range, created_at")
+          .eq("session_id", body.session_id)
+          .order("version", { ascending: false })
+          .limit(1),
+      ]);
+      const failed = [travelerResult, eventResult, connectionResult, threadResult, snapshotResult]
+        .find(result => result.error);
+      if (failed?.error) {
+        console.error("get_session_journey data failed", failed.error.code);
+        return json({ error: "Could not retrieve session journey details" }, 500);
+      }
+
+      const travelerRows = travelerResult.data ?? [];
+      const connectionRows = connectionResult.data ?? [];
+      const travelerIds = [...new Set([
+        ...travelerRows.map((item: any) => item.traveler_id),
+        ...connectionRows.flatMap((item: any) => [item.from_traveler_id, item.to_traveler_id]),
+      ].filter((id: unknown): id is string => typeof id === "string"))];
+      let travelerById = new Map<string, any>();
+      if (travelerIds.length) {
+        const { data: identities, error: identityError } = await supabase.from("travelers")
+          .select("id, canonical_name, traveler_type, disambiguation, time_context")
+          .in("id", travelerIds);
+        if (identityError) {
+          console.error("get_session_journey identities failed", identityError.code);
+          return json({ error: "Could not retrieve traveler identities" }, 500);
+        }
+        travelerById = new Map((identities ?? []).map((item: any) => [item.id, item]));
+      }
+
+      return json({
+        session,
+        travelers: travelerRows.map((item: any) => ({
+          ...item,
+          traveler: travelerById.get(item.traveler_id) ?? null,
+        })),
+        events: eventResult.data ?? [],
+        connections: connectionRows.map((item: any) => ({
+          ...item,
+          from_traveler: travelerById.get(item.from_traveler_id) ?? null,
+          to_traveler: travelerById.get(item.to_traveler_id) ?? null,
+        })),
+        concept_threads: threadResult.data ?? [],
+        memory_snapshot: snapshotResult.data?.[0] ?? null,
+      });
+    }
+
+    if (action === "list_encountered_travelers") {
+      const { data: appearances, error: appearancesError } = await supabase.from("session_travelers")
+        .select("session_id, traveler_id, status, arrival_reason, conversation_contribution, topics, introduced_at, departed_at")
+        .order("introduced_at", { ascending: false })
+        .limit(500);
+      if (appearancesError) {
+        console.error("list_encountered_travelers appearances failed", appearancesError.code);
+        return json({ error: "Could not retrieve encountered travelers" }, 500);
+      }
+
+      const rows = appearances ?? [];
+      const travelerIds = [...new Set(rows
+        .map((item: any) => item.traveler_id)
+        .filter((id: unknown): id is string => typeof id === "string"))];
+      let travelerById = new Map<string, any>();
+      if (travelerIds.length) {
+        const { data: identities, error: identityError } = await supabase.from("travelers")
+          .select("id, canonical_name, traveler_type, disambiguation, time_context")
+          .in("id", travelerIds);
+        if (identityError) {
+          console.error("list_encountered_travelers identities failed", identityError.code);
+          return json({ error: "Could not retrieve traveler identities" }, 500);
+        }
+        travelerById = new Map((identities ?? []).map((item: any) => [item.id, item]));
+      }
+
+      const grouped = new Map<string, any>();
+      for (const appearance of rows) {
+        const identity = travelerById.get(appearance.traveler_id);
+        if (!identity) continue;
+        const current = grouped.get(appearance.traveler_id) ?? {
+          traveler: identity,
+          appearances: [],
+        };
+        current.appearances.push({
+          session_id: appearance.session_id,
+          status: appearance.status,
+          arrival_reason: appearance.arrival_reason,
+          conversation_contribution: appearance.conversation_contribution,
+          topics: appearance.topics,
+          introduced_at: appearance.introduced_at,
+          departed_at: appearance.departed_at,
+        });
+        grouped.set(appearance.traveler_id, current);
+      }
+      return json({
+        travelers: [...grouped.values()],
+        has_more: rows.length === 500,
+      });
+    }
+
     if (action === "get_session" || action === "pause_session" || action === "resume_session") {
       if (!isUuid(body.session_id)) return json({ error: "A valid session_id is required" }, 400);
 
