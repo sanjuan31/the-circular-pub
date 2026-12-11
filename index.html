@@ -483,10 +483,9 @@ $("send").onclick=async()=>{
     setSendingState(false,$("sendStatus").textContent);
   }
 };
-function closeIntro(){const screen=$("introScreen");if(screen){screen.classList.add("leaving");localStorage.setItem("circular-pub-intro-seen","1");setTimeout(()=>screen.remove(),900)}}
+function closeIntro(){const screen=$("introScreen");if(screen){screen.classList.add("leaving");setTimeout(()=>screen.remove(),900)}}
 $("enterPub").onclick=closeIntro;
 $("skipIntro").onclick=closeIntro;
-if(localStorage.getItem("circular-pub-intro-seen")==="1")$("introScreen").remove();
 supabase.auth.onAuthStateChange((_event,session)=>showAuth(session?.user??null));
 await refresh();
 
