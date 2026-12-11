@@ -53,7 +53,7 @@ export async function maybeUpdateSessionMemory(
       .eq("session_id", input.sessionId)
       .gt("sequence_number", afterSequence)
       .order("sequence_number", { ascending: true })
-      .limit(6);
+      .limit(16);
     if (messagesError) return { updated: false, reason: "messages_read_failed" };
 
     const delta = deltaRows ?? [];
