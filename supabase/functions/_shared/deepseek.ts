@@ -50,13 +50,40 @@ const REQUEST_TIMEOUT_MS = 45_000;
 const MAX_OUTPUT_TOKENS = 4096;
 const DEFAULT_OUTPUT_TOKENS = 1600;
 
+type ProviderCallContext = {
+  sessionId?: string;
+  turnId?: string;
+  callKind?: "main" | "memory" | "verification" | "other";
+};
+
+function auditProviderCall(
+  provider: "gemini" | "deepseek",
+  model: string,
+  messages: DeepSeekMessage[],
+  options: { telemetry?: ProviderCallContext },
+  attempt: number,
+  result: Record<string, unknown>,
+): void {
+  // Log metadata only. Never log prompts, responses, API keys, or user text.
+  console.info("provider_call_audit", {
+    provider,
+    model,
+    session_id: options.telemetry?.sessionId ?? null,
+    turn_id: options.telemetry?.turnId ?? null,
+    call_kind: options.telemetry?.callKind ?? "unspecified",
+    attempt,
+    input_characters: messages.reduce((sum, message) => sum + message.content.length, 0),
+    ...result,
+  });
+}
+
 function nullableNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 async function createDeepSeekDirectCompletion(
   messages: DeepSeekMessage[],
-  options: { signal?: AbortSignal; maxOutputTokens?: number; responseFormat?: "json_object" | "text" } = {},
+  options: { signal?: AbortSignal; maxOutputTokens?: number; responseFormat?: "json_object" | "text"; telemetry?: ProviderCallContext } = {},
 ): Promise<DeepSeekResult> {
   const apiKey = Deno.env.get("DEEPSEEK_API_KEY");
   if (!apiKey) {
@@ -80,6 +107,8 @@ async function createDeepSeekDirectCompletion(
   const abortFromCaller = () => controller.abort();
   options.signal?.addEventListener("abort", abortFromCaller, { once: true });
 
+  let auditLogged = false;
+  const attemptStartedAt = Date.now();
   try {
     const response = await fetch(`${BASE_URL}/chat/completions`, {
       method: "POST",
@@ -104,6 +133,12 @@ async function createDeepSeekDirectCompletion(
       signal: controller.signal,
     });
 
+    auditProviderCall("deepseek", model, messages, options, 1, {
+      outcome: response.ok ? "http_ok" : "http_error",
+      http_status: response.status,
+      duration_ms: Date.now() - attemptStartedAt,
+    });
+    auditLogged = true;
     if (!response.ok) {
       // Do not return provider response bodies: they may contain sensitive diagnostics.
       throw new DeepSeekError("provider_error", `DeepSeek returned HTTP ${response.status}.`);
@@ -148,6 +183,13 @@ async function createDeepSeekDirectCompletion(
       },
     };
   } catch (error) {
+    if (!auditLogged) {
+      auditProviderCall("deepseek", model, messages, options, 1, {
+        outcome: "request_error",
+        duration_ms: Date.now() - attemptStartedAt,
+        error_code: error instanceof DeepSeekError ? error.code : error instanceof DOMException && error.name === "AbortError" ? "timeout" : "network_error",
+      });
+    }
     if (error instanceof DeepSeekError) throw error;
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new DeepSeekError("timeout", "The DeepSeek request timed out.");
@@ -189,6 +231,8 @@ async function createGeminiCompletion(
   const abortFromCaller = () => controller.abort();
   options.signal?.addEventListener("abort", abortFromCaller, { once: true });
 
+  let auditLogged = false;
+  const attemptStartedAt = Date.now();
   try {
     const requestBody = JSON.stringify({
       ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
@@ -213,6 +257,7 @@ async function createGeminiCompletion(
       if (retryDelays[attempt] > 0) {
         await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
       }
+      const providerAttemptStartedAt = Date.now();
       response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(retryModels[attempt])}:generateContent`,
         {
@@ -225,6 +270,12 @@ async function createGeminiCompletion(
           signal: controller.signal,
         },
       );
+      auditProviderCall("gemini", retryModels[attempt], messages, options, attempt + 1, {
+        outcome: response.ok ? "http_ok" : "http_error",
+        http_status: response.status,
+        duration_ms: Date.now() - providerAttemptStartedAt,
+      });
+      auditLogged = true;
       if (response.ok || response.status !== 503) break;
     }
 
@@ -283,6 +334,13 @@ async function createGeminiCompletion(
       },
     };
   } catch (error) {
+    if (!auditLogged) {
+      auditProviderCall("gemini", model, messages, options, 1, {
+        outcome: "request_error",
+        duration_ms: Date.now() - attemptStartedAt,
+        error_code: error instanceof DeepSeekError ? error.code : error instanceof DOMException && error.name === "AbortError" ? "timeout" : "network_error",
+      });
+    }
     if (error instanceof DeepSeekError) throw error;
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new DeepSeekError("timeout", "The Gemini request timed out.");
