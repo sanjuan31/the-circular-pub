@@ -200,19 +200,33 @@ async function describeFunctionError(error){
   return error?.message||"Error desconocido";
 }
 function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("auth").classList.toggle("hidden",!!user);$("logout").classList.toggle("hidden",!user);$("statusPanel").classList.toggle("hidden",!!user);if(user)status("Tu espacio está listo.");}
-function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?"Vos":(speaker||"Anfitrión");el.textContent=label+"\n"+content;$("chat").append(el)}
+function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?"Vos":(speaker||"Anfitrión");el.textContent=label+"\n"+content;$("chat").append(el);return el}
 
 function addAssistantMessage(message){
   const segments=message?.metadata?.dialogue_segments;
+  let first=null;
   if(Array.isArray(segments)&&segments.length){
     for(const segment of segments){
       if(typeof segment?.content==="string"&&segment.content.trim()){
-        addMessage("assistant",segment.content,segment.canonical_name||"Viajero");
+        const el=addMessage("assistant",segment.content,segment.canonical_name||"Viajero");
+        if(!first)first=el;
       }
     }
-    return;
+    return first;
   }
-  addMessage("assistant",message?.content??"",message?.traveler?.canonical_name??null);
+  return addMessage("assistant",message?.content??"",message?.traveler?.canonical_name??null);
+}
+function positionNewResponse(userElement,assistantElement){
+  if(!assistantElement)return;
+  requestAnimationFrame(()=>{
+    const userTop=userElement?.getBoundingClientRect().top;
+    const assistantTop=assistantElement.getBoundingClientRect().top;
+    const lastBottom=$("chat").lastElementChild?.getBoundingClientRect().bottom??assistantElement.getBoundingClientRect().bottom;
+    const groupHeight=lastBottom-(Number.isFinite(userTop)?userTop:assistantTop);
+    const availableHeight=Math.max(240,window.innerHeight-170);
+    const anchor=userElement&&groupHeight<=availableHeight?userElement:assistantElement;
+    anchor.scrollIntoView({behavior:"smooth",block:"start"});
+  });
 }
 function node(tag,className,text){
   const el=document.createElement(tag);
@@ -452,12 +466,12 @@ $("send").onclick=async()=>{
       $("sendStatus").textContent="No se pudo enviar: "+data.error;
       return;
     }
-    if(data?.user_message)addMessage("user",data.user_message.content);
+    const userElement=data?.user_message?addMessage("user",data.user_message.content):null;
     if(data?.assistant_message){
-      addAssistantMessage(data.assistant_message);
+      const assistantElement=addAssistantMessage(data.assistant_message);
       $("message").value="";
       $("sendStatus").textContent="La conversación continúa.";
-      $("chat").lastElementChild?.scrollIntoView({behavior:"smooth",block:"end"});
+      positionNewResponse(userElement,assistantElement);
     }else if(data?.turn?.status==="processing"){
       $("sendStatus").textContent="Tu mensaje quedó en proceso. Esperá antes de volver a enviarlo.";
     }else{
