@@ -106,7 +106,7 @@ function parseDecision(raw: string, fallbackTraveler?: Decision["traveler"]): De
     const candidates = rawSegments.length ? rawSegments : [{
       traveler: item.traveler,
       content: item.content,
-      user_requested: false,
+      user_requested: item.user_requested === true || (item.traveler && typeof item.traveler === "object" && (item.traveler as Record<string, unknown>).user_requested === true),
     }];
     const dialogue: DialogueSegment[] = [];
     for (const candidate of candidates) {
@@ -370,7 +370,7 @@ Choose one structure:
 Host:
 {"participant_role":"host","traveler":null,"content":"Respuesta completa en español.","transition":"none","invitation":null}
 One traveler:
-{"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","transition":"none","invitation":null}
+{"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","user_requested":true,"transition":"none","invitation":null}
 Several travelers in the same assistant turn (only when the user explicitly asks for a joint encounter, or a genuinely necessary brief exchange):
 {"participant_role":"traveler","traveler":{"canonical_name":"Primer nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"dialogue":[{"traveler":{"canonical_name":"Primer nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Primera intervención sustantiva.","user_requested":true},{"traveler":{"canonical_name":"Segundo nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Segunda intervención que responde desde su propia voz.","user_requested":true}],"transition":"none","invitation":null}
 Rules:
@@ -384,7 +384,7 @@ Rules:
 - transition must be exactly "none", "depart_current", or "reject_current".
 - invitation must be null or an object with canonical_name, traveler_type, disambiguation, time_context, connection_type, and explanation.
 - Never fabricate historical knowledge, private memories, or direct quotations. A traveler can react to facts the user tells them about later events, but must not pretend to have lived through or known them.
-${fallbackTraveler ? "When continuing the latest traveler who is still present, use that exact identity unless the user explicitly summons another traveler or group: " + JSON.stringify(fallbackTraveler) + "." : "Use only the actual selected or explicitly summoned traveler identities."}
+${fallbackTraveler ? "When continuing the latest traveler who is still present, use that exact identity unless the user explicitly summons another traveler or group. Other travelers already marked present in the session may also speak when relevant: " + JSON.stringify(fallbackTraveler) + "." : "Use only the actual selected or explicitly summoned traveler identities."}
 Return only valid JSON. No markdown fences, comments, or text outside the object.`;
 
     const baseMessages = [
@@ -514,7 +514,8 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
 
     // Enforce the no-traveler-at-opening rule on the server, not only in the prompt.
     const priorAssistantCount = orderedHistory.filter((m) => m.role === "host" || m.role === "traveler").length;
-    if (priorAssistantCount === 0 && decision.participant_role === "traveler") {
+    if (priorAssistantCount === 0 && decision.participant_role === "traveler" &&
+        !decision.dialogue?.some((segment) => segment.user_requested)) {
       decision = {
         participant_role: "host",
         traveler: null,
