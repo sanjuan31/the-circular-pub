@@ -91,9 +91,12 @@ function parseDecision(raw: string, fallbackTraveler?: Decision["traveler"]): De
   }
   if (!value || typeof value !== "object") throw new Error("invalid_model_output");
   const item = value as Record<string, unknown>;
+  const hasDialogue = Array.isArray(item.dialogue) && item.dialogue.length > 0;
+  const hasValidContent = typeof item.content === "string" &&
+    item.content.trim().length > 0 && item.content.length <= 20000;
   if ((item.participant_role !== "host" && item.participant_role !== "traveler") ||
-      typeof item.content !== "string" || item.content.trim().length === 0 ||
-      item.content.length > 20000) {
+      (item.participant_role === "host" && !hasValidContent) ||
+      (item.participant_role === "traveler" && !hasDialogue && !hasValidContent)) {
     throw new Error("invalid_model_output");
   }
   const transition = item.transition === "depart_current" || item.transition === "reject_current"
@@ -363,20 +366,26 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     });
 
     const outputContract = `Return ONLY one valid JSON object. The response must be JSON, not prose, not markdown, and not a schema description.
-Use one of these two valid JSON structures, according to the actual speaker:
+Choose one structure:
 Host:
 {"participant_role":"host","traveler":null,"content":"Respuesta completa en español.","transition":"none","invitation":null}
-Traveler:
-{"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto del viajero","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","transition":"none","invitation":null}
-Field rules:
+One traveler:
+{"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","transition":"none","invitation":null}
+Several travelers in the same assistant turn (only when the user explicitly asks for a joint encounter, or a genuinely necessary brief exchange):
+{"participant_role":"traveler","traveler":{"canonical_name":"Primer nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"dialogue":[{"traveler":{"canonical_name":"Primer nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Primera intervención sustantiva.","user_requested":true},{"traveler":{"canonical_name":"Segundo nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Segunda intervención que responde desde su propia voz.","user_requested":true}],"transition":"none","invitation":null}
+Rules:
 - participant_role must be exactly "host" or "traveler".
-- traveler must be null for the host; for a traveler it must be an object with canonical_name (string), traveler_type (string), disambiguation (string or null), time_context (string or null), and arrival_reason (string or null).
-- content must be a non-empty string containing the complete natural-language response in Spanish.
+- Host: traveler=null and content is required.
+- Traveler: traveler is the lead speaker's complete identity. For a multi-traveler turn, provide dialogue with 1–4 segments. Each segment has its own complete traveler object, its own natural-language content, and user_requested (true only when the user explicitly summoned that traveler in the current message; otherwise false). Do not use one traveler to write another traveler's words.
+- When the user explicitly asks for two or more named travelers to meet, honor the group and give each a distinct voice. If one was previously departed or rejected, it may return because the user explicitly called it; mark user_requested=true. Do not mark someone requested merely because they appear in the transcript or are relevant.
+- Do not create a multi-traveler exchange unless the user requested it or the conversation genuinely requires it. Usually 2 participants are enough; never exceed 4.
+- A single traveler may answer normally without dialogue; the backend will normalize it to one segment.
+- content may be omitted for a multi-segment response; if supplied, it is ignored in favor of the individual segment content.
 - transition must be exactly "none", "depart_current", or "reject_current".
-- invitation must be null or an object with canonical_name (string), traveler_type (string), disambiguation (string or null), time_context (string or null), connection_type (string), and explanation (string).
-Do not use comments, trailing commas, markdown fences, or alternative-value notation in the JSON object.
-${fallbackTraveler ? "When continuing the latest traveler who is still present, use that exact identity in the traveler object: " + JSON.stringify(fallbackTraveler) + ". Never return traveler:null for participant_role=traveler." : "If participant_role is traveler, traveler must be a complete object and must never be null."}
-`;
+- invitation must be null or an object with canonical_name, traveler_type, disambiguation, time_context, connection_type, and explanation.
+- Never fabricate historical knowledge, private memories, or direct quotations. A traveler can react to facts the user tells them about later events, but must not pretend to have lived through or known them.
+${fallbackTraveler ? "When continuing the latest traveler who is still present, use that exact identity unless the user explicitly summons another traveler or group: " + JSON.stringify(fallbackTraveler) + "." : "Use only the actual selected or explicitly summoned traveler identities."}
+Return only valid JSON. No markdown fences, comments, or text outside the object.`;
 
     const baseMessages = [
       ...built.messages,
