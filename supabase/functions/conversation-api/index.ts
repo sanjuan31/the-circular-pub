@@ -151,7 +151,9 @@ function parseDecision(raw: string, fallbackTraveler?: Decision["traveler"]): De
         user_requested: false,
       });
     }
-    if (dialogue.length > 4) throw new Error("too_many_travelers_in_turn");
+    if (dialogue.length > 4 || dialogue.reduce((sum, part) => sum + part.content.length, 0) > 20000) {
+      throw new Error("too_many_or_oversized_traveler_segments");
+    }
     const rawInvitation = item.invitation && typeof item.invitation === "object" && !Array.isArray(item.invitation)
       ? item.invitation as Record<string, unknown> : null;
     const invitation = rawInvitation && typeof rawInvitation.canonical_name === "string" &&
@@ -370,7 +372,7 @@ Choose one structure:
 Host:
 {"participant_role":"host","traveler":null,"content":"Respuesta completa en español.","transition":"none","invitation":null}
 One traveler:
-{"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","user_requested":true,"transition":"none","invitation":null}
+{"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","user_requested":false,"transition":"none","invitation":null}
 Several travelers in the same assistant turn (only when the user explicitly asks for a joint encounter, or a genuinely necessary brief exchange):
 {"participant_role":"traveler","traveler":{"canonical_name":"Primer nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"dialogue":[{"traveler":{"canonical_name":"Primer nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Primera intervención sustantiva.","user_requested":true},{"traveler":{"canonical_name":"Segundo nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Segunda intervención que responde desde su propia voz.","user_requested":true}],"transition":"none","invitation":null}
 Rules:
@@ -422,7 +424,7 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
         ...baseMessages,
         {
           role: "system",
-          content: `Your previous response did not satisfy the JSON contract. Produce the complete response again now. JSON is mandatory. Return exactly one valid JSON object. For a host response use {"participant_role":"host","traveler":null,"content":"Respuesta completa en español.","transition":"none","invitation":null}. For a traveler response use {"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto del viajero","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","transition":"none","invitation":null}. A traveler response MUST include the complete traveler object and must never set traveler to null. ${fallbackTraveler ? "The latest traveler still present is " + JSON.stringify(fallbackTraveler) + "; use this exact identity if continuing that traveler." : "Use the actual selected traveler's identity."} Use only valid JSON syntax, no markdown, no comments, no prose outside the object. Preserve every Pub, epistemic, historical, and conversational rule from the preceding instructions.`,
+          content: `Your previous response did not satisfy the JSON contract. Produce the complete response again now. JSON is mandatory. Return exactly one valid JSON object. For a host response use {"participant_role":"host","traveler":null,"content":"Respuesta completa en español.","transition":"none","invitation":null}. For one traveler use {"participant_role":"traveler","traveler":{"canonical_name":"Nombre exacto","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta completa en español.","user_requested":false,"transition":"none","invitation":null}. If the user explicitly requested several travelers, preserve the group using "dialogue":[{"traveler":{"canonical_name":"Nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Intervención","user_requested":true},{"traveler":{"canonical_name":"Otro nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Respuesta propia","user_requested":true}] with 1–4 distinct speakers. Each speaker must have their own voice. Never use one traveler to impersonate another. ${fallbackTraveler ? "The latest traveler still present is " + JSON.stringify(fallbackTraveler) + "; continue them unless another already-present or explicitly summoned traveler/group is appropriate." : "Use the actual selected or explicitly summoned traveler identities."} Use only valid JSON syntax, no markdown, no comments, no prose outside the object. Preserve every Pub, epistemic, historical, and conversational rule from the preceding instructions.`,
         },
       ], { maxOutputTokens: 2400 });
       durationMs += Date.now() - retryStartedAt;
