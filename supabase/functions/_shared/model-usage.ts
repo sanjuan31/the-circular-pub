@@ -94,7 +94,7 @@ export async function recordModelUsage(
       user_id: event.userId,
       session_id: event.sessionId,
       turn_id: event.turnId,
-      provider: "deepseek",
+      provider: event.model.toLowerCase().includes("gemini") ? "gemini" : "deepseek",
       model: event.model,
       call_kind: event.callKind,
       prompt_tokens: promptTokens,
