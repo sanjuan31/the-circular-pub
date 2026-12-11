@@ -22,16 +22,24 @@ function isUuid(value: unknown): value is string {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+type TravelerIdentity = {
+  canonical_name: string;
+  traveler_type: string;
+  disambiguation?: string | null;
+  time_context?: string | null;
+  arrival_reason?: string | null;
+};
+type DialogueSegment = {
+  traveler: TravelerIdentity;
+  content: string;
+  user_requested: boolean;
+  traveler_id?: string;
+};
 type Decision = {
   participant_role: "host" | "traveler";
-  traveler?: {
-    canonical_name: string;
-    traveler_type: string;
-    disambiguation?: string | null;
-    time_context?: string | null;
-    arrival_reason?: string | null;
-  } | null;
+  traveler?: TravelerIdentity | null;
   content: string;
+  dialogue?: DialogueSegment[];
   transition: "none" | "depart_current" | "reject_current";
   invitation?: {
     canonical_name: string;
@@ -88,21 +96,59 @@ function parseDecision(raw: string, fallbackTraveler?: Decision["traveler"]): De
       item.content.length > 20000) {
     throw new Error("invalid_model_output");
   }
+  const transition = item.transition === "depart_current" || item.transition === "reject_current"
+    ? item.transition : "none";
   if (item.participant_role === "traveler") {
-    const rawTraveler = item.traveler && typeof item.traveler === "object" && !Array.isArray(item.traveler)
-      ? item.traveler as Record<string, unknown>
-      : null;
-    const traveler = rawTraveler &&
-      typeof rawTraveler.canonical_name === "string" && rawTraveler.canonical_name.trim() &&
-      typeof rawTraveler.traveler_type === "string" && rawTraveler.traveler_type.trim()
-      ? rawTraveler
-      : fallbackTraveler ?? null;
-    if (!traveler || typeof traveler.canonical_name !== "string" ||
-        traveler.canonical_name.trim().length === 0 ||
-        typeof traveler.traveler_type !== "string" || traveler.traveler_type.trim().length === 0) {
-      throw new Error("invalid_model_output");
+    const rawSegments = Array.isArray(item.dialogue) ? item.dialogue.slice(0, 4) : [];
+    const candidates = rawSegments.length ? rawSegments : [{
+      traveler: item.traveler,
+      content: item.content,
+      user_requested: false,
+    }];
+    const dialogue: DialogueSegment[] = [];
+    for (const candidate of candidates) {
+      if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) continue;
+      const segment = candidate as Record<string, unknown>;
+      const rawTraveler = segment.traveler && typeof segment.traveler === "object" &&
+        !Array.isArray(segment.traveler) ? segment.traveler as Record<string, unknown> : null;
+      const identity = rawTraveler &&
+        typeof rawTraveler.canonical_name === "string" && rawTraveler.canonical_name.trim() &&
+        typeof rawTraveler.traveler_type === "string" && rawTraveler.traveler_type.trim()
+        ? rawTraveler
+        : (!rawSegments.length ? fallbackTraveler : null);
+      if (!identity || typeof segment.content !== "string" ||
+          !segment.content.trim() || segment.content.length > 12000) continue;
+      dialogue.push({
+        traveler: {
+          canonical_name: String(identity.canonical_name).trim().slice(0, 240),
+          traveler_type: String(identity.traveler_type).trim().slice(0, 80),
+          disambiguation: typeof identity.disambiguation === "string" ? identity.disambiguation.slice(0, 500) : null,
+          time_context: typeof identity.time_context === "string" ? identity.time_context.slice(0, 500) : null,
+          arrival_reason: typeof identity.arrival_reason === "string" ? identity.arrival_reason.slice(0, 1000) : null,
+        },
+        content: segment.content.trim(),
+        user_requested: segment.user_requested === true,
+      });
     }
-    const transition = item.transition === "depart_current" || item.transition === "reject_current" ? item.transition : "none";
+    if (dialogue.length === 0) {
+      const rawTraveler = item.traveler && typeof item.traveler === "object" &&
+        !Array.isArray(item.traveler) ? item.traveler as Record<string, unknown> : null;
+      const identity = rawTraveler ?? fallbackTraveler;
+      if (!identity || typeof identity.canonical_name !== "string" ||
+          typeof identity.traveler_type !== "string") throw new Error("invalid_model_output");
+      dialogue.push({
+        traveler: {
+          canonical_name: identity.canonical_name.trim(),
+          traveler_type: identity.traveler_type.trim(),
+          disambiguation: typeof identity.disambiguation === "string" ? identity.disambiguation : null,
+          time_context: typeof identity.time_context === "string" ? identity.time_context : null,
+          arrival_reason: typeof identity.arrival_reason === "string" ? identity.arrival_reason : null,
+        },
+        content: item.content.trim(),
+        user_requested: false,
+      });
+    }
+    if (dialogue.length > 4) throw new Error("too_many_travelers_in_turn");
     const rawInvitation = item.invitation && typeof item.invitation === "object" && !Array.isArray(item.invitation)
       ? item.invitation as Record<string, unknown> : null;
     const invitation = rawInvitation && typeof rawInvitation.canonical_name === "string" &&
@@ -119,20 +165,14 @@ function parseDecision(raw: string, fallbackTraveler?: Decision["traveler"]): De
       : null;
     return {
       participant_role: "traveler",
-      traveler: {
-        canonical_name: traveler.canonical_name.trim().slice(0, 240),
-        traveler_type: traveler.traveler_type.trim().slice(0, 80),
-        disambiguation: typeof traveler.disambiguation === "string" ? traveler.disambiguation.slice(0, 500) : null,
-        time_context: typeof traveler.time_context === "string" ? traveler.time_context.slice(0, 500) : null,
-        arrival_reason: typeof traveler.arrival_reason === "string" ? traveler.arrival_reason.slice(0, 1000) : null,
-      },
-      content: item.content.trim(),
+      traveler: dialogue[0].traveler,
+      dialogue,
+      content: dialogue.map((part) => part.traveler.canonical_name + ":\\n" + part.content).join("\\n\\n"),
       transition,
       invitation,
     };
   }
-  const transition = item.transition === "depart_current" || item.transition === "reject_current" ? item.transition : "none";
-  return { participant_role: "host", traveler: null, content: item.content.trim(), transition };
+  return { participant_role: "host", traveler: null, dialogue: [], content: item.content.trim(), transition, invitation: null };
 }
 
 function normalizeTravelerType(value: string): string {
