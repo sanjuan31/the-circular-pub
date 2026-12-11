@@ -203,10 +203,11 @@ async function createGeminiCompletion(
       },
     });
 
-    // Google documents HTTP 503 as temporary service unavailability. Retry at
-    // most twice with bounded backoff; use Flash-Lite on the final attempt.
-    const retryModels = [model, model, "gemini-3.5-flash-lite"];
-    const retryDelays = [0, 1000, 2000];
+    // Keep one provider request per orchestration attempt. If Gemini is
+    // unavailable, the orchestrator may use the independent DeepSeek fallback.
+    // Avoid hidden multi-request retry chains that multiply cost per turn.
+    const retryModels = [model];
+    const retryDelays = [0];
     let response: Response | null = null;
     for (let attempt = 0; attempt < retryModels.length; attempt++) {
       if (retryDelays[attempt] > 0) {
