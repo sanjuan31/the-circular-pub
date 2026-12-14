@@ -191,7 +191,17 @@ const cookieStorage={
  getItem(key){
   const name="cp_"+encodeURIComponent(key)+"=";
   const item=document.cookie.split("; ").find(part=>part.startsWith(name));
-  return item?decodeURIComponent(item.slice(name.length)):null;
+  if(item)return decodeURIComponent(item.slice(name.length));
+  // Migra sin perder la sesión que ya existía en el almacenamiento anterior.
+  try{
+   const legacy=window.localStorage.getItem(key);
+   if(legacy){
+    document.cookie=name+encodeURIComponent(legacy)+"; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
+    window.localStorage.removeItem(key);
+    return legacy;
+   }
+  }catch{}
+  return null;
  },
  setItem(key,value){
   const name="cp_"+encodeURIComponent(key);
