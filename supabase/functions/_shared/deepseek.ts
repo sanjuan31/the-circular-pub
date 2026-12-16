@@ -451,66 +451,61 @@ async function createGeminiCompletion(
 }
 
 /**
- * Backwards-compatible orchestration entry point. Existing conversation code
- * keeps its current call sites; Gemini is primary and DeepSeek is fallback.
+ * Provider priority: DeepSeek -> Gemini -> OpenRouter.
+ * Each provider is attempted at most once per completion call. OpenRouter is
+ * the final fallback, never an override merely because its key is configured.
  */
 export async function createDeepSeekCompletion(
   messages: DeepSeekMessage[],
   options: { signal?: AbortSignal; maxOutputTokens?: number; responseFormat?: "json_object" | "text"; telemetry?: ProviderCallContext } = {},
 ): Promise<DeepSeekResult> {
-  // A configured OpenRouter key switches the Pub to the free-only router.
-  // Fail closed on any error: never fall through to Gemini or DeepSeek billing.
-  if (Deno.env.get("OPENROUTER_API_KEY")) {
-    return await createOpenRouterFreeCompletion(messages, options);
-  }
+  const providers: Array<{
+    name: "deepseek" | "gemini" | "openrouter";
+    configured: boolean;
+    run: () => Promise<DeepSeekResult>;
+  }> = [
+    {
+      name: "deepseek",
+      configured: Boolean(Deno.env.get("DEEPSEEK_API_KEY")),
+      run: () => createDeepSeekDirectCompletion(messages, options),
+    },
+    {
+      name: "gemini",
+      configured: Boolean(Deno.env.get("GEMINI_API_KEY")),
+      run: () => createGeminiCompletion(messages, options),
+    },
+    {
+      name: "openrouter",
+      configured: Boolean(Deno.env.get("OPENROUTER_API_KEY")),
+      run: () => createOpenRouterFreeCompletion(messages, options),
+    },
+  ];
 
-  const geminiKey = Deno.env.get("GEMINI_API_KEY");
-  const deepseekKey = Deno.env.get("DEEPSEEK_API_KEY");
-  const preferDeepSeek = Deno.env.get("AI_PROVIDER") === "deepseek";
-
-  if (geminiKey && !preferDeepSeek) {
+  const failures: string[] = [];
+  for (const provider of providers) {
+    if (!provider.configured) continue;
+    if (options.signal?.aborted) {
+      throw new DeepSeekError("timeout", "The conversation request was cancelled.");
+    }
     try {
-      return await createGeminiCompletion(messages, options);
-    } catch (geminiError) {
-      // Do not launch a second provider request if the caller cancelled the turn.
-      if (options.signal?.aborted) throw geminiError;
-      if (!deepseekKey) throw geminiError;
-
-      const primaryMessage = geminiError instanceof Error
-        ? geminiError.message.slice(0, 220)
-        : "Gemini failed for an unknown reason.";
-      console.warn("Gemini failed; trying configured DeepSeek continuity fallback.", {
-        error_code: geminiError instanceof DeepSeekError ? geminiError.code : "unknown_error",
+      return await provider.run();
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      const code = error instanceof DeepSeekError ? error.code : "unknown_error";
+      failures.push(provider.name + ":" + code);
+      console.warn("AI provider failed; trying the next provider in priority order.", {
+        provider: provider.name,
+        error_code: code,
       });
-
-      try {
-        return await createDeepSeekDirectCompletion(messages, options);
-      } catch (deepSeekError) {
-        const fallbackMessage = deepSeekError instanceof Error
-          ? deepSeekError.message.slice(0, 180)
-          : "DeepSeek failed for an unknown reason.";
-        console.error("Both configured AI providers failed.", {
-          primary: primaryMessage,
-          fallback: fallbackMessage,
-        });
-        throw new DeepSeekError(
-          "provider_error",
-          `Gemini failed (${primaryMessage}) and DeepSeek fallback failed (${fallbackMessage}).`,
-        );
-      }
     }
   }
 
-  if (preferDeepSeek || deepseekKey) {
-    try {
-      return await createDeepSeekDirectCompletion(messages, options);
-    } catch (deepSeekError) {
-      if (!geminiKey) throw deepSeekError;
-      console.warn("DeepSeek request failed; trying configured Gemini fallback.");
-      return await createGeminiCompletion(messages, options);
-    }
+  if (failures.length > 0) {
+    console.error("All configured AI providers failed.", { failures });
+    throw new DeepSeekError(
+      "provider_error",
+      "All configured AI providers failed in the configured priority order.",
+    );
   }
-
-  if (geminiKey) return await createGeminiCompletion(messages, options);
   throw new DeepSeekError("missing_api_key", "No AI provider API key is configured on the server.");
 }
