@@ -6,7 +6,7 @@
 new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
 j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','GTM-NW866L7D');</script>
+})(window,document,'script','dataLayer','GTM-5HVD7RLL');</script>
 <!-- End Google Tag Manager -->
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>El Pub Circular</title>
@@ -122,6 +122,9 @@ body{padding:14px 12px calc(28px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5HVD7RLL" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
 <div class="intro-screen" id="introScreen" aria-label="Bienvenida a El Pub Circular">
   <div class="intro-inner">
     <svg class="intro-symbol" viewBox="0 0 260 260" role="img" aria-label="Círculos que representan encuentros y caminos">
@@ -325,7 +328,7 @@ async function refresh(){
   if(session?.user) await restoreLatestSession(session.user);
 }
 // No hay registro, inicio de sesión ni cierre de sesión en la experiencia pública.
-$("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Nuevo encuentro"}});if(error){status(t("status_session_create_error")+" "+error.message);return}sessionId=data.session.id;newlyCreatedEncounters.add(sessionId);$("sessionid").textContent=t("status_session_active");$("newsession").textContent="Nuevo encuentro";$("chat").replaceChildren();status(t("status_started"))};
+$("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Nuevo encuentro"}});if(error){status(t("status_session_create_error")+" "+error.message);return}sessionId=data.session.id;newlyCreatedEncounters.add(sessionId);trackPubEvent("pub_session_started");$("sessionid").textContent=t("status_session_active");$("newsession").textContent="Nuevo encuentro";$("chat").replaceChildren();status(t("status_started"))};
 let sendingMessage=false;
 function setSendingState(sending,message){
   sendingMessage=sending;
@@ -356,6 +359,7 @@ $("send").onclick=async()=>{
       $("sendStatus").textContent="No se pudo enviar: "+data.error;
       return;
     }
+    trackPubEvent("pub_message_sent");
     const userElement=data?.user_message?addMessage("user",data.user_message.content):null;
     if(data?.assistant_message){
       const assistantElement=addAssistantMessage(data.assistant_message);
