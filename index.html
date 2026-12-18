@@ -158,7 +158,7 @@ body{padding:14px 12px calc(28px + env(safe-area-inset-bottom))}
 </header>
 <section class="panel hidden" id="auth" aria-hidden="true"></section>
 <section class="panel hidden" id="workspace">
-<div class="row session-top"><div><strong data-i18n="session_title">Tu encuentro</strong><div class="small" id="sessionid" data-i18n="session_not_started">Todavía no iniciado</div></div><div class="row" style="flex:0 0 auto"><button id="newsession" class="secondary" data-i18n="start_encounter">Comenzar un encuentro</button><button id="logout" class="tertiary hidden" data-i18n="logout">Salir</button></div></div>
+<div class="row session-top"><div><strong data-i18n="session_title">Tu encuentro</strong><div class="small" id="sessionid" data-i18n="session_not_started">Todavía no iniciado</div></div><div class="row" style="flex:0 0 auto"><button id="newsession" class="secondary" data-i18n="new_encounter">Nuevo encuentro</button><button id="logout" class="tertiary hidden" data-i18n="logout">Salir</button></div></div>
 
 <div id="conversationView">
   <div id="chat"></div>
@@ -317,8 +317,9 @@ async function restoreLatestSession(user){
   const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"get_latest_active_session"}});
   if(error){$("sessionid").textContent=t("status_session_error");status(t("status_restore_failed"));return}
   if(!data?.session){
+    $("sessionid").textContent=t("status_session_empty");
     $("newsession").textContent=t("new_encounter");
-    await createEncounter();
+    status(t("status_welcome"));
     return;
   }
   sessionId=data.session.id; $("sessionid").textContent=t("status_session_active");
@@ -412,7 +413,10 @@ $("send").onclick=async()=>{
   }
 };
 function closeIntro(){const screen=$("introScreen");if(screen){screen.classList.add("leaving");setTimeout(()=>screen.remove(),900)}}
-$("enterPub").onclick=closeIntro;
+$("enterPub").onclick=async()=>{
+  closeIntro();
+  if(!sessionId) await createEncounter();
+};
 supabase.auth.onAuthStateChange((_event,session)=>showAuth(session?.user??null));
 await loadInterfaceLanguage();
 await refresh();
