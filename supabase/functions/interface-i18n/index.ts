@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const SOURCE_VERSION = "2026-12-18-v4";
+const SOURCE_VERSION = "2026-12-18-v5";
 const SOURCE: Record<string, string> = {
   pub_name: "El Pub Circular",
   intro_aria: "Bienvenida a El Pub Circular",
@@ -110,7 +110,7 @@ async function translate(locale: string): Promise<Record<string, string>> {
       messages: [
         {
           role: "system",
-          content: "You are a professional software interface translator. Translate every value into the requested language and locale. Return only a valid JSON object with exactly the same keys and string values. Preserve meaning, tone, punctuation, and concise UI wording. Do not translate the brand name The Circular Pub, personal names, or proper names. Do not add explanations, markdown, or keys. Keep the distinction between the host and travelers. Use natural contemporary language, not literal word-for-word translation."
+          content: "You are a professional software interface translator. Translate every value into the requested language and locale. Return only a valid JSON object with exactly the same keys and string values. Preserve meaning, tone, punctuation, and concise UI wording. Localize the product brand name for the target language: use "The Circular Pub" in English and the natural localized equivalent in other languages; in Spanish use "El Pub Circular". Translate the brand name rather than preserving its Spanish source form. Do not translate personal names or other proper names. Do not add explanations, markdown, or keys. Keep the distinction between the host and travelers. Use natural contemporary language, not literal word-for-word translation."
         },
         {
           role: "user",
