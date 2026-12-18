@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
                     Toast.makeText(MainActivity.this,
-                        "No se pudo conectar con El Pub Circular. Revisá tu conexión e intentá nuevamente.",
+                        getString(R.string.connection_error),
                         Toast.LENGTH_LONG).show();
                 }
             }
@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (ActivityNotFoundException ignored) {
-            Toast.makeText(this, "No hay una aplicación disponible para abrir este enlace.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.no_app_available), Toast.LENGTH_SHORT).show();
         }
     }
 
