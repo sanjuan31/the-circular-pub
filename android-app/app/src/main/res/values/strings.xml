@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connection_error">No se pudo conectar con El Pub Circular. Revisá tu conexión e intentá nuevamente.</string>
+    <string name="no_app_available">No hay una aplicación disponible para abrir este enlace.</string>
+</resources>
