@@ -249,13 +249,15 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     }
 
     // This RPC verifies ownership and atomically records the user message + turn.
-    const { data: begun, error: beginError } = await userDb.rpc("begin_conversation_turn", {
+    const { data: begun, error: beginError } = await admin.rpc("begin_conversation_turn", {
+      p_user_id: userId,
       p_session_id: body.session_id,
       p_content: body.content,
       p_idempotency_key: effectiveIdempotencyKey,
     });
     if (beginError) {
       if (beginError.code === "P0002") return json({ error: "Session not found" }, 404);
+    if (beginError.code === "P0001") return json({ error: "Message limit reached. Please wait before sending more messages." }, 429);
       if (beginError.code === "42501") return json({ error: "Not authorized" }, 403);
       if (beginError.code === "55000") return json({ error: "Session is not active" }, 409);
       if (beginError.code === "22023") return json({ error: "Idempotency conflict or invalid message" }, 409);
@@ -295,6 +297,20 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     }
     activeTurnId = turn.id;
 
+    // Hard global daily ceiling for expensive model generations.
+    const globalQuota = await admin.rpc("consume_pub_quota", { p_subject: "global", p_bucket: "turn_day", p_limit: 100, p_window_seconds: 86400 });
+    if (globalQuota.error) {
+      await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "quota_check_unavailable", p_retryable: true });
+      activeTurnId = null;
+      console.error("global quota check failed", globalQuota.error.code);
+      return json({ error: "Protection temporarily unavailable. Please try again shortly." }, 503);
+    }
+    if (globalQuota.data?.[0]?.allowed === false) {
+      const retryAfter = Number(globalQuota.data[0].retry_after_seconds) || 1;
+      await admin.rpc("fail_conversation_turn", { p_turn_id: turn.id, p_error_code: "global_rate_limited", p_retryable: true });
+      activeTurnId = null;
+      return json({ error: "The Pub has reached its daily conversation capacity. Please try again later.", retry_after_seconds: retryAfter }, 429);
+    }
     const { data: session, error: sessionError } = await userDb.from("sessions")
       .select("id, status, mode, active_state, memory_version")
       .eq("id", body.session_id).maybeSingle();
