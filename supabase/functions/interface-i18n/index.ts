@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const SOURCE_VERSION = "2026-12-14-v3";
+const SOURCE_VERSION = "2026-12-18-v4";
 const SOURCE: Record<string, string> = {
   pub_name: "El Pub Circular",
   intro_aria: "Bienvenida a El Pub Circular",
