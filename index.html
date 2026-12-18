@@ -244,9 +244,9 @@ async function describeFunctionError(error){
       if(typeof payload?.error==="string")detail=payload.error;
       else if(typeof payload?.message==="string")detail=payload.message;
     }catch{}
-    return t("status_http")+" "+context.status+(detail?" · "+detail:"")+" · "+(error.message||t("status_function_error"));
+    return t("status_http")+" "+context.status+" · "+t("status_function_error");
   }
-  return error?.message||t("status_unexpected");
+  return t("status_request_failed");
 }
 function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("statusPanel").classList.toggle("hidden",!!user);if(user)status(t("status_ready"));}
 function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?t("user_label"):(speaker||t("host_label"));el.textContent=label+"\n"+content;$("chat").append(el);return el}
@@ -319,7 +319,7 @@ async function refresh(){
     const {data,error}=await supabase.auth.signInAnonymously();
     if(error){
       showAuth(null);
-      status(t("status_auth_unavailable")+" "+error.message);
+      status(t("status_auth_unavailable"));
       return;
     }
     session=data.session;
@@ -328,7 +328,7 @@ async function refresh(){
   if(session?.user) await restoreLatestSession(session.user);
 }
 // No hay registro, inicio de sesión ni cierre de sesión en la experiencia pública.
-$("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:"Nuevo encuentro"}});if(error){status(t("status_session_create_error")+" "+error.message);return}sessionId=data.session.id;newlyCreatedEncounters.add(sessionId);trackPubEvent("pub_session_started");$("sessionid").textContent=t("status_session_active");$("newsession").textContent=t("new_encounter");$("chat").replaceChildren();status(t("status_started"))};
+$("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:t("new_encounter")}});if(error){status(t("status_session_create_error"));return}sessionId=data.session.id;newlyCreatedEncounters.add(sessionId);trackPubEvent("pub_session_started");$("sessionid").textContent=t("status_session_active");$("newsession").textContent=t("new_encounter");$("chat").replaceChildren();status(t("status_started"))};
 let sendingMessage=false;
 function setSendingState(sending,message){
   sendingMessage=sending;
@@ -351,12 +351,12 @@ $("send").onclick=async()=>{
     });
     if(error){
       const detail=await describeFunctionError(error);
-      $("sendStatus").textContent=t("status_send_failed")+" "+detail;
+      $("sendStatus").textContent=t("status_send_failed");
       status(t("status_request_failed"));
       return;
     }
     if(data?.error){
-      $("sendStatus").textContent=t("status_no_response")+" "+data.error;
+      $("sendStatus").textContent=t("status_no_response");
       return;
     }
     trackPubEvent("pub_message_sent");
@@ -376,7 +376,7 @@ $("send").onclick=async()=>{
       $("sendStatus").textContent=t("status_pending");
     }
   }catch(e){
-    $("sendStatus").textContent=t("status_send_error")+" "+(e?.message||t("status_unexpected"));
+    $("sendStatus").textContent=t("status_send_error");
   }finally{
     setSendingState(false,$("sendStatus").textContent);
   }
