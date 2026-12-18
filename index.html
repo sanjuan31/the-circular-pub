@@ -297,12 +297,31 @@ function formatDate(value){
   const date=new Date(value);
   return Number.isNaN(date.getTime())?t("date_unavailable"):date.toLocaleString(currentLocale,{dateStyle:"medium",timeStyle:"short"});
 }
+async function createEncounter(){
+  const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:t("new_encounter")}});
+  if(error||!data?.session?.id){status(t("status_session_create_error"));return false}
+  sessionId=data.session.id;
+  newlyCreatedEncounters.add(sessionId);
+  trackPubEvent("pub_session_started");
+  $("sessionid").textContent=t("status_session_active");
+  $("newsession").textContent=t("new_encounter");
+  $("chat").replaceChildren();
+  $("message").disabled=false;
+  $("send").disabled=false;
+  $("sendStatus").textContent=t("send_help");
+  status(t("status_started"));
+  return true;
+}
 async function restoreLatestSession(user){
   sessionId=null; $("chat").replaceChildren(); $("sessionid").textContent=t("status_session_loading");
   const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"get_latest_active_session"}});
   if(error){$("sessionid").textContent=t("status_session_error");status(t("status_restore_failed"));return}
-  if(!data?.session){$("sessionid").textContent=t("status_session_empty");$("newsession").textContent=t("start_encounter");status(t("status_welcome"));return}
-  sessionId=data.session.id; $("sessionid").textContent=sessionId;
+  if(!data?.session){
+    $("newsession").textContent=t("new_encounter");
+    await createEncounter();
+    return;
+  }
+  sessionId=data.session.id; $("sessionid").textContent=t("status_session_active");
   const {data:history,error:historyError}=await supabase.functions.invoke("session-api",{body:{action:"list_messages",session_id:sessionId,limit:100}});
   if(historyError){status(t("status_history_failed"));return}
   for(const message of (history?.messages??[])){
@@ -328,7 +347,15 @@ async function refresh(){
   if(session?.user) await restoreLatestSession(session.user);
 }
 // No hay registro, inicio de sesión ni cierre de sesión en la experiencia pública.
-$("newsession").onclick=async()=>{const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:t("new_encounter")}});if(error){status(t("status_session_create_error"));return}sessionId=data.session.id;newlyCreatedEncounters.add(sessionId);trackPubEvent("pub_session_started");$("sessionid").textContent=t("status_session_active");$("newsession").textContent=t("new_encounter");$("chat").replaceChildren();status(t("status_started"))};
+$("newsession").onclick=async()=>{
+  if(sendingMessage){status(t("status_sending"));return}
+  if(sessionId){
+    const {error:pauseError}=await supabase.functions.invoke("session-api",{body:{action:"pause_session",session_id:sessionId}});
+    if(pauseError){status(t("status_session_create_error"));return}
+    newlyCreatedEncounters.delete(sessionId);
+  }
+  await createEncounter();
+};
 let sendingMessage=false;
 function setSendingState(sending,message){
   sendingMessage=sending;
@@ -341,8 +368,11 @@ function setSendingState(sending,message){
 $("send").onclick=async()=>{
   if(sendingMessage)return;
   const content=$("message").value.trim();
-  if(!sessionId){$("sendStatus").textContent=t("status_start_first");return}
   if(!content){$("sendStatus").textContent=t("status_write_first");return}
+  if(!sessionId){
+    const created=await createEncounter();
+    if(!created)return;
+  }
   const button=$("send");
   setSendingState(true,t("status_sending"));
   try{
