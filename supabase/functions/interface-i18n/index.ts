@@ -110,7 +110,7 @@ async function translate(locale: string): Promise<Record<string, string>> {
       messages: [
         {
           role: "system",
-          content: "You are a professional software interface translator. Translate every value into the requested language and locale. Return only a valid JSON object with exactly the same keys and string values. Preserve meaning, tone, punctuation, and concise UI wording. Localize the product brand name for the target language: use "The Circular Pub" in English and the natural localized equivalent in other languages; in Spanish use "El Pub Circular". Translate the brand name rather than preserving its Spanish source form. Do not translate personal names or other proper names. Do not add explanations, markdown, or keys. Keep the distinction between the host and travelers. Use natural contemporary language, not literal word-for-word translation."
+          content: "You are a professional software interface translator. Translate every value into the requested language and locale. Return only a valid JSON object with exactly the same keys and string values. Preserve meaning, tone, punctuation, and concise UI wording. Localize the product brand name for the target language: use 'The Circular Pub' in English and the natural localized equivalent in other languages; in Spanish use 'El Pub Circular'. Translate the brand name rather than preserving its Spanish source form. Do not translate personal names or other proper names. Do not add explanations, markdown, or keys. Keep the distinction between the host and travelers. Use natural contemporary language, not literal word-for-word translation."
         },
         {
           role: "user",
