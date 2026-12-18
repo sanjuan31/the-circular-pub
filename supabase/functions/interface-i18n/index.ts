@@ -8,6 +8,17 @@ const corsHeaders = {
 
 const SOURCE_VERSION = "2026-12-14-v3";
 const SOURCE: Record<string, string> = {
+  pub_name: "El Pub Circular",
+  intro_aria: "Bienvenida a El Pub Circular",
+  symbol_aria: "Círculos que representan encuentros y caminos",
+  message_aria: "Tu mensaje",
+  status_opening: "Abriendo el Pub por primera vez…",
+  status_auth_unavailable: "No se pudo abrir el Pub. La entrada anónima todavía no está habilitada en el servicio.",
+  status_http: "HTTP",
+  status_function_error: "Error de la función",
+  status_no_response: "No se pudo enviar:",
+  status_new_encounter: "Nuevo encuentro",
+  status_send_received: "No se pudo enviar:",
   status_label: "Estado",
   intro_kicker: "UN ESPACIO PARA EL ENCUENTRO",
   intro_copy_1: "No es una red social ni un catálogo de personajes. Es un lugar para poner una idea en conversación y encontrarse con viajeros —personas, voces, obras y presencias de otros tiempos— que pueden abrir perspectivas inesperadas.",
