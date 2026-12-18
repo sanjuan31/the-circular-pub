@@ -246,7 +246,7 @@ async function describeFunctionError(error){
     }catch{}
     return t("status_http")+" "+context.status+(detail?" · "+detail:"")+" · "+(error.message||t("status_function_error"));
   }
-  return error?.message||"Error desconocido";
+  return error?.message||t("status_unexpected");
 }
 function showAuth(user){$("workspace").classList.toggle("hidden",!user);$("statusPanel").classList.toggle("hidden",!!user);if(user)status(t("status_ready"));}
 function addMessage(role,content,speaker=null){const el=document.createElement("div");el.className="msg "+(role==="user"?"user":"assistant");const label=role==="user"?t("user_label"):(speaker||t("host_label"));el.textContent=label+"\n"+content;$("chat").append(el);return el}
