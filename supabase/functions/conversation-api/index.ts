@@ -381,6 +381,10 @@ One traveler:
 Several travelers in the same assistant turn (only when the user explicitly asks for a joint encounter, or a genuinely necessary brief exchange):
 {"participant_role":"traveler","traveler":{"canonical_name":"Primer nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"dialogue":[{"traveler":{"canonical_name":"Primer nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Primera intervención sustantiva.","user_requested":true},{"traveler":{"canonical_name":"Segundo nombre","traveler_type":"person","disambiguation":null,"time_context":null,"arrival_reason":null},"content":"Segunda intervención que responde desde su propia voz.","user_requested":true}],"transition":"none","invitation":null}
 Rules:
+- The host is a discreet facilitator, never the default first speaker. Do NOT make the host speak merely to welcome the user, acknowledge the first message, or introduce the encounter.
+- On the first user message, if it contains a clear idea, question, subject, named person, work, phenomenon, or other meaningful direction, let the most appropriate traveler selected by the Pub's selection process answer directly. The traveler should address the user's actual idea, not give a generic greeting.
+- Use the host only when the user's opening is genuinely too ambiguous to select a traveler, when the user asks for the host, or when facilitation/clarification is genuinely needed. Even then, keep the host's intervention brief and useful.
+- This rule applies equally to the first turn of every new encounter. A new encounter is not a reason to force a host introduction.
 - participant_role must be exactly "host" or "traveler".
 - Host: traveler=null and content is required.
 - Traveler: traveler is the lead speaker's complete identity. For a multi-traveler turn, provide dialogue with 1–4 segments. Each segment has its own complete traveler object, its own natural-language content, and user_requested (true only when the user explicitly summoned that traveler in the current message; otherwise false). Do not use one traveler to write another traveler's words.
@@ -488,17 +492,8 @@ Return only valid JSON. No markdown fences, comments, or text outside the object
       decision.transition = "depart_current";
     }
 
-    // Enforce the no-traveler-at-opening rule on the server, not only in the prompt.
-    const priorAssistantCount = orderedHistory.filter((m) => m.role === "host" || m.role === "traveler").length;
-    if (priorAssistantCount === 0 && decision.participant_role === "traveler" &&
-        !decision.dialogue?.some((segment) => segment.user_requested)) {
-      decision = {
-        participant_role: "host",
-        traveler: null,
-        content: "Te escucho. Podemos empezar por donde quieras.",
-        transition: "none",
-      };
-    }
+    // A traveler may speak from the very first response when the user's opening
+    // gives the selection process a meaningful direction. The host is not mandatory.
 
     let travelerId: string | null = null;
     let persistedDialogue: Array<{ traveler_id: string; canonical_name: string; traveler_type: string; content: string; user_requested: boolean }> = [];
