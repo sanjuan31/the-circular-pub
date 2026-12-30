@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const SOURCE_VERSION = "2026-12-18-v5";
+const SOURCE_VERSION = "2026-12-29-v6";
 const SOURCE: Record<string, string> = {
   pub_name: "El Pub Circular",
   intro_aria: "Bienvenida a El Pub Circular",
@@ -21,12 +21,12 @@ const SOURCE: Record<string, string> = {
   status_send_received: "No se pudo enviar:",
   status_label: "Estado",
   intro_kicker: "UN ESPACIO PARA EL ENCUENTRO",
-  intro_copy_1: "No es una red social ni un catálogo de personajes. Es un lugar para poner una idea en conversación y encontrarse con viajeros —personas, voces, obras y presencias de otros tiempos— que pueden abrir perspectivas inesperadas.",
-  intro_copy_2: "Aquí la conversación es el centro. Los encuentros dejan memoria, pero no imponen un camino: cada diálogo puede descubrir el suyo.",
+  intro_copy_1: "A veces, las conversaciones más interesantes empiezan con alguien a quien nunca esperabas encontrar.",
+  intro_copy_2: "Entra, toma asiento y descubre adónde te lleva la conversación.",
   intro_foot: "UNA CONVERSACIÓN PUEDE ABRIR MUCHOS CAMINOS",
   enter_pub: "Entrar al Pub",
-  welcome_intro: "Hay ideas, obras y presencias que siguen hablando mucho después de su tiempo. El Pub es un lugar para encontrarse con ellas, conversar y dejar que una conversación abra caminos inesperados.",
-  welcome_note: "No hay un catálogo cerrado de viajeros ni un recorrido predeterminado. Cada encuentro encuentra su propio rumbo.",
+  welcome_intro: "No siempre sabes qué estás buscando. A veces, lo más interesante aparece cuando una idea se encuentra con una voz inesperada.",
+  welcome_note: "Ven con una pregunta, una intuición o simplemente con curiosidad. El rumbo se descubre conversando.",
   auth_title: "Entrar al Pub",
   auth_intro: "Tu cuenta conserva tus encuentros y la memoria de tus conversaciones.",
   email_placeholder: "Tu correo electrónico",
