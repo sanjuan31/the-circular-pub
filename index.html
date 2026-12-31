@@ -242,6 +242,22 @@ async function loadInterfaceLanguage(){
 
 const $=id=>document.getElementById(id);
 let sessionId=null;
+// Todas las operaciones que crean o consultan encuentros esperan a que la
+// autenticación anónima inicial haya terminado.
+let authInitialization=Promise.resolve();
+async function ensureAuthenticated(){
+  try{await authInitialization}catch(error){console.warn("Initial authentication failed.",error)}
+  let {data:{session}}=await supabase.auth.getSession();
+  if(!session?.user){
+    const {data,error}=await supabase.auth.signInAnonymously();
+    if(error||!data?.session?.user){
+      status(t("status_auth_unavailable"));
+      return false;
+    }
+    session=data.session;
+  }
+  return true;
+}
 function status(s){$("status").textContent=s}
 async function describeFunctionError(error){
   const context=error?.context;
@@ -306,6 +322,7 @@ function formatDate(value){
   return Number.isNaN(date.getTime())?t("date_unavailable"):date.toLocaleString(currentLocale,{dateStyle:"medium",timeStyle:"short"});
 }
 async function createEncounter(){
+  if(!await ensureAuthenticated())return false;
   const {data,error}=await supabase.functions.invoke("session-api",{body:{action:"create_session",title:t("new_encounter")}});
   if(error||!data?.session?.id){status(t("status_session_create_error"));return false}
   sessionId=data.session.id;
@@ -426,8 +443,20 @@ $("enterPub").onclick=async()=>{
   if(!sessionId) await createEncounter();
 };
 supabase.auth.onAuthStateChange((_event,session)=>showAuth(session?.user??null));
-await loadInterfaceLanguage();
-await refresh();
+authInitialization=(async()=>{
+  await loadInterfaceLanguage();
+  await refresh();
+})();
+// No habilitar la entrada hasta completar la autenticación inicial.
+$("enterPub").disabled=true;
+try{
+  await authInitialization;
+}catch(error){
+  console.error("Pub initialization failed.",error);
+  status(t("status_auth_unavailable"));
+}finally{
+  $("enterPub").disabled=false;
+}
 
 </script>
 </body></html>
